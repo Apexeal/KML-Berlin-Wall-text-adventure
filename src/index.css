@@ -1,0 +1,148 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Playfair Display', Georgia, serif;
+    --font-typewriter: 'Courier Prime', 'IBM Plex Mono', ui-monospace, monospace;
+    --font-serif: 'Source Serif 4', Georgia, serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --color-charcoal: #20272B;
+    --color-concrete: #3D484C;
+    --color-aged-paper: #D5D0C2;
+    --color-khaki: #A69A7C;
+    --color-warning-red: #873F3B;
+    --color-muted-green: #758477;
+    --color-ink: #34332E;
+    --color-faded-ink: #777164;
+  }
+
+  html {
+    font-family: var(--font-typewriter);
+    background-color: #20272B;
+    color: #D5D0C2;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #20272B;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+.font-typewriter {
+  font-family: var(--font-typewriter);
+}
+
+.font-prose {
+  font-family: var(--font-typewriter);
+}
+
+.font-archival {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes typewriter-cursor-blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+.typewriter-cursor {
+  display: inline-block;
+  width: 0.52ch;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background-color: #873F3B;
+  animation: typewriter-cursor-blink 0.9s steps(1, end) infinite;
+}
+
+@keyframes paper-passage-enter {
+  from {
+    opacity: 0.72;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.passage-enter {
+  animation: paper-passage-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typewriter-cursor {
+    animation: none;
+    opacity: 1;
+  }
+  .passage-enter {
+    animation: none;
+  }
+}
+
+/* Tactile Typewriter Desk & Physical Sheet Styles */
+.typewriter-desk {
+  background-color: #20272B;
+  background-image: radial-gradient(
+    ellipse at 50% 0%,
+    rgba(61, 72, 76, 0.28) 0%,
+    rgba(32, 39, 43, 0.96) 72%
+  );
+}
+
+.typewriter-paper-sheet {
+  position: relative;
+  background-color: #D5D0C2;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(32, 39, 43, 0.085) 0px,
+      rgba(32, 39, 43, 0.025) 14px,
+      transparent 42px
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+  border: 1px solid rgba(61, 72, 76, 0.55);
+  box-shadow:
+    inset 0 0 42px rgba(119, 113, 100, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    4px 5px 0 -1px #A69A7C,
+    4px 5px 0 0 rgba(32, 39, 43, 0.85),
+    0 24px 56px rgba(0, 0, 0, 0.58);
+}
+
+.typewriter-margin-rule {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  border-left: 1px solid rgba(135, 63, 59, 0.26);
+}
+
+/* Subtle aged-paper scrollbar */
+.paper-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.paper-scroll::-webkit-scrollbar-track {
+  background: rgba(52, 51, 46, 0.08);
+}
+
+.paper-scroll::-webkit-scrollbar-thumb {
+  background: rgba(52, 51, 46, 0.28);
+}
+
+.paper-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(52, 51, 46, 0.45);
+}
