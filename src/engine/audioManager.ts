@@ -1,4 +1,5 @@
 import { DialogueLine, Language } from '../types/game';
+import { resolvePublicAssetPath } from './assetPath';
 
 /**
  * Modular voice recording manifest.
@@ -59,7 +60,7 @@ class VoiceAudioManager {
   public resolveAudioSrc(line: DialogueLine, language: Language): string | null {
     const manifestEntry = VOICE_RECORDING_MANIFEST[line.id];
     const src = line.audio?.[language] ?? manifestEntry?.[language];
-    return src && src.trim().length > 0 ? src : null;
+    return src && src.trim().length > 0 ? resolvePublicAssetPath(src) : null;
   }
 
   /**

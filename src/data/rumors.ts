@@ -65,8 +65,8 @@ export const ROUTE_METADATA: Record<
       de: 'Weg B: Im Kofferraum',
     },
     summary: {
-      en: 'Concealed transport across the sector checkpoint inside licensed medical-supply driver Martin Brandt’s vehicle—built entirely on personal discretion.',
-      de: 'Versteckte Fahrt über den Kontrollpunkt im Lieferwagen des Medizintransport-Fahrers Martin Brandt – ganz auf persönliches Vertrauen gebaut.',
+      en: 'A concealed checkpoint crossing arranged through cold intermediary Thomas Berger after earning mechanic Klaus Richter’s trust—marked by secrecy and uncertainty.',
+      de: 'Ein verdeckter Fahrzeugübergang, vermittelt über den kühlen Zwischenhändler Thomas Berger nach wachsendem Vertrauen zum Mechaniker Klaus Richter.',
     },
   },
   the_tunnel: {
@@ -77,20 +77,20 @@ export const ROUTE_METADATA: Record<
       de: 'Weg C: Der Tunnel',
     },
     summary: {
-      en: 'An underground passage excavated silently by Klara’s friend Heinrich Voss and a small student circle beneath northern Mitte.',
-      de: 'Ein unterirdischer Stollen, den Klaras Bekannter Heinrich Voss mit einer kleinen Gruppe im Norden von Mitte gräbt.',
+      en: 'An underground passage coordinated from West Berlin by Michael Weber for his East Berlin brother Friedrich Weber, Friedrich’s family, and a small trusted circle.',
+      de: 'Ein unterirdischer Weg, den Michael Weber von West-Berlin aus für seinen Ost-Berliner Bruder Friedrich Weber, dessen Familie und einen kleinen vertrauten Kreis vorbereitet.',
     },
   },
   high_wire: {
     id: 'high_wire',
     germanTitle: 'Der Drahtseilakt',
     title: {
-      en: 'Route D: Der Drahtseilakt — The High Wire',
-      de: 'Weg D: Der Drahtseilakt',
+      en: 'Route D: Der Drahtseilakt — The Zipline Escape',
+      de: 'Weg D: Der Drahtseilakt – Flucht per Seilbahn',
     },
     summary: {
-      en: 'A daring, fragile arrangement coordinated directly with Anna in West Berlin and her theatrical rigging contact through Aunt Hannelore.',
-      de: 'Ein waghalsiges, gemeinsam mit Anna in West-Berlin und einem Bühnenarbeiter abgestimmtes Vorhaben über Tante Hannelores Postweg.',
+      en: 'An unconventional rooftop zipline crossing conceived and quietly prepared by Anna from West Berlin, carried forward only if both of you agree.',
+      de: 'Eine von Anna selbst in West-Berlin erdachte und vorbereitete Überquerung per Seilbahn zwischen erhöhten Gebäuden – nur gemeinsam gewagt.',
     },
   },
   patience: {
@@ -237,6 +237,20 @@ export const RUMOR_TEMPLATES: Record<string, Rumor> = {
     reliability: 'confirmed',
     leadsToRoute: 'over_the_wall',
   },
+  rumor_klaus_shared_hope: {
+    id: 'rumor_klaus_shared_hope',
+    title: {
+      en: 'Klaus Richter’s Confided Hope',
+      de: 'Klaus Richters anvertraute Hoffnung',
+    },
+    body: {
+      en: 'Over quiet café tables at Senefelderplatz, your coworker Klaus Richter admitted he has been thinking of escaping across to West Berlin himself—before winter closes every northern gap.',
+      de: 'Bei ruhigen Gesprächen im Café am Senefelderplatz gestand dein Kollege Klaus Richter, dass er selbst daran denkt, noch vor dem Winter nach West-Berlin zu gehen.',
+    },
+    source: 'friends',
+    reliability: 'trusted',
+    leadsToRoute: 'over_the_wall',
+  },
 
   // Route B: Smuggled Out (Im Kofferraum)
   rumor_hospital_van: {
@@ -256,12 +270,26 @@ export const RUMOR_TEMPLATES: Record<string, Rumor> = {
   rumor_brandt_trunk: {
     id: 'rumor_brandt_trunk',
     title: {
-      en: 'Martin Brandt’s Rear Compartment',
-      de: 'Martin Brandts Ladefläche',
+      en: 'Vehicle Crossing Through an Intermediary',
+      de: 'Fahrzeugübergang über einen Vermittler',
     },
     body: {
-      en: 'After testing your discretion, Martin admitted he can hide one person under false-bottomed supply cases—if you trust him enough to climb inside blind.',
-      de: 'Nachdem du sein Vertrauen gewonnen hast, räumte Martin ein, dass unter den Kisten im Wagen Platz für einen Menschen wäre.',
+      en: 'After earning mechanic Klaus Richter’s trust, he admitted he knows someone professionally—Thomas Berger—who arranges quiet crossings by vehicle under strict secrecy and uncertainty.',
+      de: 'Nachdem echtes Vertrauen gewachsen war, deutete der Mechaniker Klaus Richter an, über jemanden – Thomas Berger – verdeckte Fahrzeugübergänge zu kennen.',
+    },
+    source: 'friends',
+    reliability: 'trusted',
+    leadsToRoute: 'smuggled_out',
+  },
+  rumor_thomas_arrangement: {
+    id: 'rumor_thomas_arrangement',
+    title: {
+      en: 'Thomas Berger’s Conditional Arrangement',
+      de: 'Thomas Bergers ungewisse Vermittlung',
+    },
+    body: {
+      en: 'At Klaus’s garage, Thomas Berger agreed only to look for a crossing opening over an uncertain period—promising neither timetable nor warmth.',
+      de: 'In Klaus’ Werkstatt sagte Thomas Berger nur zu, über ungewisse Zeit eine Möglichkeit zu prüfen – ohne festen Termin und ohne falsche Zusagen.',
     },
     source: 'event',
     reliability: 'confirmed',
@@ -272,33 +300,33 @@ export const RUMOR_TEMPLATES: Record<string, Rumor> = {
   rumor_cellar_digging: {
     id: 'rumor_cellar_digging',
     title: {
-      en: 'Whispers of Cellar Digging Near Mitte',
-      de: 'Gerüchte über Kellerarbeiten nahe Mitte',
+      en: 'Friedrich’s Confidence About a Western Group',
+      de: 'Friedrichs Hinweis auf eine Gruppe im Westen',
     },
     body: {
-      en: 'At a quiet Friedrichshain gathering, someone mentioned engineering students hauling damp sand bags out of an abandoned courtyard cellar at night.',
-      de: 'Bei einem stillen Treffen in Friedrichshain fiel das Wort über Studenten, die nachts feuchten Sand aus einem Hinterhofkeller schaffen.',
+      en: 'After earning his quiet trust, Friedrich Weber confided that people in West Berlin are organizing an underground passage—leaving the details guarded until confirmation arrives.',
+      de: 'Nachdem echtes Vertrauen gewachsen war, deutete Friedrich Weber an, dass Bekannte in West-Berlin an einem Tunnel arbeiten – noch ohne Namen zu nennen.',
     },
-    source: 'gathering',
-    reliability: 'secondhand',
+    source: 'friends',
+    reliability: 'trusted',
     leadsToRoute: 'the_tunnel',
   },
   rumor_tunnel_crew: {
     id: 'rumor_tunnel_crew',
     title: {
-      en: 'Heinrich Voss’s Tunnel Cooperative',
-      de: 'Heinrich Voss’ Tunnelgruppe',
+      en: 'Michael Weber’s Confirmed Tunnel Circle',
+      de: 'Michael Webers bestätigte Tunnelgruppe',
     },
     body: {
-      en: 'Heinrich Voss confirmed an organized tunnel beneath a northern side street—relying on rotating diggers, shoring timber, and absolute group silence.',
-      de: 'Heinrich Voss bestätigte ein gemeinsames Tunnelprojekt unter einer Seitenstraße im Norden – abhängig von Vertrauen und strengstem Schweigen.',
+      en: 'Friedrich revealed his brother Michael Weber in Wedding is coordinating the passage for Friedrich’s family and invited you to wait with them until final word arrives.',
+      de: 'Friedrich offenbarte, dass sein Bruder Michael Weber im Wedding den Weg für Friedrichs Familie vorbereitet, und lud dich in die Wartegruppe ein.',
     },
     source: 'friends',
     reliability: 'confirmed',
     leadsToRoute: 'the_tunnel',
   },
 
-  // Route D: The High Wire (Der Drahtseilakt)
+  // Route D: Der Drahtseilakt — The Zipline Escape
   rumor_church_relay: {
     id: 'rumor_church_relay',
     title: {
@@ -306,22 +334,22 @@ export const RUMOR_TEMPLATES: Record<string, Rumor> = {
       de: 'Gemeinde-Boten über Tante Hannelore',
     },
     body: {
-      en: 'Sabine’s sewing circle spoke of older relatives in Potsdam and Charlottenburg who still exchange unsealed notes outside official mail sacks.',
-      de: 'Sabines Nähkreis erwähnte ältere Verwandte in Potsdam und Charlottenburg, die noch persönliche Grüße jenseits der Postwege weitergeben.',
+      en: 'Sabine’s sewing circle spoke of older relatives in Potsdam and Charlottenburg who still exchange unsealed family letters outside official mail sacks.',
+      de: 'Sabines Nähkreis erwähnte ältere Verwandte in Potsdam und Charlottenburg, die noch persönliche Briefe jenseits der Postwege weitergeben.',
     },
     source: 'friends',
     reliability: 'secondhand',
-    leadsToRoute: 'high_wire',
+    leadsToRoute: null,
   },
   rumor_high_wire_span: {
     id: 'rumor_high_wire_span',
     title: {
-      en: 'Anna’s Mention of an Old Theater Rigger',
-      de: 'Annas Hinweis auf einen alten Bühnenarbeiter',
+      en: 'Anna’s Zipline Proposal Across the Divide',
+      de: 'Annas eigener Seilbahn-Gedanke',
     },
     body: {
-      en: 'Through Aunt Hannelore’s private note, Anna wrote that Ursula’s uncle—a retired Varieté stage rigger—spoke strangely of high warehouse gables along the canal.',
-      de: 'In einer Nachricht über Tante Hannelore schrieb Anna von Ursulas Onkel, einem alten Bühnenmechaniker, und hohen Speicher-Giebeln am Kanal.',
+      en: 'Through private letters, Anna began developing an unconventional plan of her own—stretching a quiet line high above a narrow canal boundary where street barriers cannot reach.',
+      de: 'In ihren Briefen entwickelte Anna selbst den ungewöhnlichen Gedanken, hoch über einem schmalen Grenzabschnitt eine Seilverbindung vorzubereiten.',
     },
     source: 'letter',
     reliability: 'trusted',
@@ -334,8 +362,8 @@ export const RUMOR_TEMPLATES: Record<string, Rumor> = {
       de: 'Annas Zusage aus West-Berlin',
     },
     body: {
-      en: 'Anna confirmed she will personally stand on the western rooftop with the stage rigger’s crew if you decide to risk the High Wire.',
-      de: 'Anna hat zugesagt, selbst auf westlicher Seite bereitzustehen, falls du dich für den Drahtseilakt entscheidest.',
+      en: 'Anna confirmed her preparations on the western side are ready and that she will stand waiting across the gap if you choose the Zipline Escape.',
+      de: 'Anna hat bestätigt, dass auf westlicher Seite alles vorbereitet ist und sie selbst auf der anderen Seite auf dein Zeichen wartet.',
     },
     source: 'letter',
     reliability: 'confirmed',

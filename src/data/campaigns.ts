@@ -1,4 +1,5 @@
 import { GameState, StoryNode } from '../types/game';
+import { getGlobalHiddenHeat } from '../engine/carSmugglingHelpers';
 
 function resolveCampaignAOutcome(state: GameState): string {
   const hannesTrust =
@@ -23,17 +24,40 @@ function resolveCampaignAOutcome(state: GameState): string {
 }
 
 function resolveCampaignBOutcome(state: GameState): string {
+  // Betrayal is strictly gated: Thomas can ONLY deliberately betray if confronted (thomas_hostility === true).
+  const thomasBetrayed =
+    Boolean(state.storyFlags?.thomas_hostility) &&
+    Boolean(state.storyFlags?.thomas_betrayal_eligible) &&
+    Boolean(state.storyFlags?.thomas_betrayal_occurred);
+
+  if (thomasBetrayed) {
+    return 'camp_b_outcome_b2';
+  }
+
+  const indiscreet =
+    Boolean(state.storyFlags.camp_b_nervous_loading) ||
+    Boolean(state.storyFlags.camp_b_shifted_checkpoint);
+  const globalHeat = getGlobalHiddenHeat(state);
+  const hostilePenalty = state.storyFlags?.thomas_hostility ? 6 : 0;
+  const effectiveHeat = globalHeat + hostilePenalty;
+  const highHeat =
+    effectiveHeat >= 28 ||
+    Boolean(state.storyFlags.authority_visited_home) ||
+    Boolean(state.storyFlags.boettcher_antagonized && effectiveHeat >= 20);
+
+  const viaThomas = Boolean(state.storyFlags?.thomas_first_meeting_done);
+  if (viaThomas) {
+    if (indiscreet || highHeat) {
+      return 'camp_b_outcome_b2';
+    }
+    return 'camp_b_outcome_b1';
+  }
+
+  // Legacy fallback for pre-Phase 7 saves via Martin/Lindner
   const martinTrust =
     state.knownCharacters.find((c) => c.id === 'martin')?.trust ?? 30;
   const lindnerTrust =
     state.knownCharacters.find((c) => c.id === 'lindner')?.trust ?? 35;
-  const indiscreet =
-    Boolean(state.storyFlags.camp_b_nervous_loading) ||
-    Boolean(state.storyFlags.camp_b_shifted_checkpoint);
-  const highHeat =
-    state.officialAttention >= 26 ||
-    Boolean(state.storyFlags.authority_visited_home) ||
-    Boolean(state.storyFlags.boettcher_antagonized && state.officialAttention >= 18);
 
   if (indiscreet || highHeat || martinTrust < 30 || lindnerTrust < 40) {
     return 'camp_b_outcome_b2';
@@ -42,25 +66,30 @@ function resolveCampaignBOutcome(state: GameState): string {
 }
 
 function resolveCampaignCOutcome(state: GameState): string {
+  const friedrichTrust =
+    state.knownCharacters.find((c) => c.id === 'friedrich')?.trust ?? 40;
   const heinrichTrust =
-    state.knownCharacters.find((c) => c.id === 'heinrich')?.trust ?? 30;
+    state.knownCharacters.find((c) => c.id === 'heinrich')?.trust ?? 25;
   const klaraTrust =
-    state.knownCharacters.find((c) => c.id === 'klara')?.trust ?? 30;
+    state.knownCharacters.find((c) => c.id === 'klara')?.trust ?? 25;
   const careless =
     Boolean(state.storyFlags.camp_c_ignored_seepage) ||
     Boolean(state.storyFlags.camp_c_rushed_crawl);
-  const highHeat = state.officialAttention >= 30;
+  const highHeat = state.officialAttention >= 32;
 
-  if (careless || highHeat || heinrichTrust < 35 || klaraTrust < 35) {
+  if (
+    careless ||
+    highHeat ||
+    friedrichTrust < 40 ||
+    heinrichTrust < 20 ||
+    klaraTrust < 20
+  ) {
     return 'camp_c_outcome_c2';
   }
   return 'camp_c_outcome_c1';
 }
 
 function resolveCampaignDOutcome(state: GameState): string {
-  const annaTrust = state.annaProfile?.trust ?? 80;
-  const annaCloseness =
-    state.annaProfile?.closeness ?? state.relationshipWithAnna ?? 80;
   const brokenSteady = Boolean(
     state.annaProfile?.promises.some(
       (p) => p.id === 'promise_stay_steady' && p.status === 'broken'
@@ -69,11 +98,13 @@ function resolveCampaignDOutcome(state: GameState): string {
   const actedAgainstAnna =
     Boolean(state.storyFlags.camp_d_ignored_anna_warning) ||
     Boolean(state.storyFlags.camp_d_rushed_span);
+  const cautiousStrain =
+    state.storyFlags.zipline_doubts_response === 'concerned' &&
+    state.officialAttention >= 24;
 
   if (
     actedAgainstAnna ||
-    annaTrust < 72 ||
-    annaCloseness < 72 ||
+    cautiousStrain ||
     (brokenSteady && state.officialAttention >= 20) ||
     state.officialAttention >= 32
   ) {
@@ -95,32 +126,73 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       setCampaign: { routeId: 'over_the_wall', stage: 'briefing' },
       addJournalEntries: ['camp_a_committed'],
     },
-    paragraphs: [
-      {
-        en: 'Two evenings after Checkpoint Charlie, Dieter König knocks softly on your third-floor door after dark instead of calling upstairs. Inside the kitchen, he lays a grease-stained railway timecard beside your cold teacup.',
-        de: 'Zwei Abende nach dem Panzeraufmarsch am Checkpoint Charlie klopft Dieter König leise an deine Tür im dritten Stock, statt durch das Treppenhaus zu rufen. In der Küche legt er eine ölverschmierte Schichtkarte neben die kalte Teetasse.',
-      },
-      {
-        en: '“Hannes says concrete trucks arrived at the Pankow yard siding this afternoon,” Dieter says without sitting down. “By Monday they’ll seal the last gap behind the coal shed. If you’re going over, it has to be tomorrow night or never.”',
-        de: '„Hannes sagt, heute Nachmittag seien Betonlaster am Pankower Gütergleis vorgefahren“, sagt Dieter im Stehen. „Bis Montag schließen sie die letzte Lücke hinter dem Kohlenschuppen. Wenn du gehst, dann morgen Nacht oder nie.“',
-      },
-    ],
-    dialogue: [
-      {
-        id: 'camp_a_dieter_briefing',
-        speaker: { en: 'Dieter König', de: 'Dieter König' },
-        text: {
-          en: '“Don’t show up at Hall 3 looking like a man packing his room. Leave your key where it won’t start Böttcher screaming before midnight, and listen to Hannes out on the gravel.”',
-          de: '„Komm morgen nicht nach Halle 3 wie jemand, der seine Siebensachen packt. Mach zu Hause kein Aufsehen vor Böttcher, und hör draußen auf dem Schotter genau auf Hannes.“',
+    paragraphs: (state) => {
+      const withKlaus = Boolean(state.storyFlags?.klaus_agreed_attempt);
+      const withHannes = Boolean(
+        state.knownCharacters.some(
+          (c) => c.id === 'hannes' && c.sharedInfo.includes('hannes_embankment_window')
+        )
+      );
+
+      if (withKlaus) {
+        return [
+          {
+            en: 'Two evenings after Checkpoint Charlie, Klaus Richter stops at your third-floor landing after dark instead of waiting until tomorrow’s shift. Inside your kitchen, he stands with his cap twisted tight between both hands.',
+            de: 'Zwei Abende nach dem Panzeraufmarsch am Checkpoint Charlie kommt Klaus Richter nach Einbruch der Dunkelheit leise zu deiner Wohnung hinauf. In deiner Küche steht er da und dreht seine Mütze fest zwischen beiden Händen.',
+          },
+          withHannes
+            ? {
+                en: '“Hannes’s railway acquaintance wasn’t exaggerating,” Klaus says quietly. “Concrete slabs arrived at the northern Pankow siding this afternoon. If we’re going to try it before they seal the bank for good, tomorrow night is the only window left.”',
+                de: '„Was man von Hannes am Bahndamm hörte, stimmt“, sagt Klaus leise. „Heute Nachmittag haben sie Betonplatten am nördlichen Gütergleis in Pankow abgeladen. Wenn wir es überhaupt wagen wollen, bleibt nur morgen Nacht.“',
+              }
+            : {
+                en: '“A shunter Dieter knows up at the Pankow freight yard says masonry crews are moving in by Monday,” Klaus murmurs. “There’s an overgrown siding north of the coal shed where patrols still leave a dark stretch between lamps. Tomorrow night—after ten-thirty, down behind the old signal box.”',
+                de: '„Ein Rangierer, den Dieter oben am Güterbahnhof kennt, sagte, bis Montag mauern sie das nördliche Gleis zu“, murmelt Klaus. „Hinter dem alten Kohlenschuppen liegt noch eine dunkle Senke. Morgen Nacht nach halb elf am verlassenen Stellwerk.“',
+              },
+        ];
+      }
+
+      return [
+        {
+          en: 'Two evenings after Checkpoint Charlie, Dieter König knocks softly on your third-floor door after dark instead of calling upstairs. Inside the kitchen, he lays a grease-stained railway timecard beside your cold teacup.',
+          de: 'Zwei Abende nach dem Panzeraufmarsch am Checkpoint Charlie klopft Dieter König leise an deine Tür im dritten Stock, statt durch das Treppenhaus zu rufen. In der Küche legt er eine ölverschmierte Schichtkarte neben die kalte Teetasse.',
         },
-      },
-    ],
+        {
+          en: '“Hannes says concrete trucks arrived at the Pankow yard siding this afternoon,” Dieter says without sitting down. “By Monday they’ll seal the last gap behind the coal shed. If you’re going over, it has to be tomorrow night or never.”',
+          de: '„Hannes sagt, heute Nachmittag seien Betonlaster am Pankower Gütergleis vorgefahren“, sagt Dieter im Stehen. „Bis Montag schließen sie die letzte Lücke hinter dem Kohlenschuppen. Wenn du gehst, dann morgen Nacht oder nie.“',
+        },
+      ];
+    },
+    dialogue: (state) => {
+      if (state.storyFlags?.klaus_agreed_attempt) {
+        return [
+          {
+            id: 'camp_a_klaus_briefing',
+            speaker: { en: 'Klaus Richter', de: 'Klaus Richter' },
+            text: {
+              en: '“Walk out normal tomorrow night—no suitcase, nothing that looks like packing. Meet me under the alders by the dead freight spur at ten-thirty, {{playerName}}. Then we look at the tracks together.”',
+              de: '„Geh morgen Abend ganz normal aus dem Haus – kein Koffer, nichts Auffälliges. Wir treffen uns um halb elf unter den Erlen am alten Gütergleis, {{playerName}}. Dann sehen wir weiter.“',
+            },
+          },
+        ];
+      }
+      return [
+        {
+          id: 'camp_a_dieter_briefing',
+          speaker: { en: 'Dieter König', de: 'Dieter König' },
+          text: {
+            en: '“Don’t show up at Hall 3 looking like a man packing his room. Leave your key where it won’t start Böttcher screaming before midnight, and listen to Hannes out on the gravel.”',
+            de: '„Komm morgen nicht nach Halle 3 wie jemand, der seine Siebensachen packt. Mach zu Hause kein Aufsehen vor Böttcher, und hör draußen auf dem Schotter genau auf Hannes.“',
+          },
+        },
+      ];
+    },
     choices: [
       {
         id: 'camp_a_go_farewell',
         text: {
-          en: 'Thank Dieter quietly and prepare your room without drawing notice',
-          de: 'Dieter still danken und das Zimmer unauffällig vorbereiten',
+          en: 'Agree quietly to tomorrow night and prepare your room without drawing notice',
+          de: 'Ruhig für morgen Nacht zusagen und das Zimmer unauffällig vorbereiten',
         },
         nextNodeId: 'camp_a_farewell',
         effects: {
@@ -154,12 +226,15 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
           en: 'Walk past the stairwell calmly with an empty repair satchel as if called to an evening fuse fault',
           de: 'Ruhig mit leerer Werkzeugtasche die Treppe hinabgehen, als gingest du zu einer späten Störung',
         },
-        nextNodeId: 'camp_a_yard',
+        nextNodeId: (s) =>
+          s.storyFlags?.klaus_agreed_attempt
+            ? 'camp_a_meeting_place'
+            : 'camp_a_yard',
         effects: {
           setLocation: 'freight_yard',
           setPeriod: 'night',
-          setTime: '22:45',
-          setCampaignStage: 'freight_yard',
+          setTime: '22:30',
+          setCampaignStage: 'meeting_place',
         },
       },
       {
@@ -168,14 +243,168 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
           en: 'Pause at Frau Lindner’s door to hand back an old borrowed jar so she remembers nothing odd',
           de: 'Kurz an Frau Lindners Tür klopfen und ein geliehenes Einmachglas zurückgeben',
         },
-        nextNodeId: 'camp_a_yard',
+        nextNodeId: (s) =>
+          s.storyFlags?.klaus_agreed_attempt
+            ? 'camp_a_meeting_place'
+            : 'camp_a_yard',
         effects: {
           officialAttentionDelta: -2,
           setLocation: 'freight_yard',
           setPeriod: 'night',
-          setTime: '22:55',
+          setTime: '22:40',
+          setCampaignStage: 'meeting_place',
+        },
+      },
+    ],
+  },
+
+  camp_a_meeting_place: {
+    id: 'camp_a_meeting_place',
+    locationId: 'freight_yard',
+    time: '22:45',
+    timePeriod: 'night',
+    onEnterEffects: {
+      setFlags: {
+        reached_klaus_meeting_place: true,
+        klaus_backed_out: true,
+      },
+      setCampaignStage: 'meeting_place',
+      addJournalEntries: ['klaus_meeting_backed_out'],
+    },
+    paragraphs: (state) => {
+      const klausTrust =
+        state.knownCharacters.find((c) => c.id === 'klaus')?.trust ?? 50;
+      const pressured = Boolean(state.storyFlags?.klaus_pressured);
+      const reassured = Boolean(state.storyFlags?.klaus_reassured);
+      const doubts = Boolean(state.storyFlags?.klaus_expressed_doubts);
+
+      const middleParagraph = pressured
+        ? {
+            en: 'For a full minute Klaus stands rigid under the dripping branches, staring across the damp ballast toward the pale glare of distant arc lamps. Then his breath breaks raggedly. Even after you pushed him to hold his nerve at the café, standing in front of real concrete and wire snaps whatever resolve he had forced together.',
+            de: 'Eine volle Minute lang steht Klaus steif unter den tropfenden Zweigen und starrt über den feuchten Schotter in den fahlen Schein der fernen Scheinwerfer. Dann bricht sein Atem ab. Selbst nachdem du ihn im Café gedrängt hast, fällt vor dem echten Beton jeder erzwungene Mut von ihm ab.',
+          }
+        : reassured && klausTrust >= 65
+          ? {
+              en: 'Under the dripping alders, Klaus reaches out briefly to steady himself against a rusted fence post. He looks at you—his closest friend in this half of Berlin—and then down at his shaking hands in the mist. There is no anger or deceit in him, only an overwhelming, very human terror of never seeing his mother’s street or waking up free again.',
+              de: 'Unter den tropfenden Erlen greift Klaus kurz nach einem verrosteten Zaunpfahl. Er blickt dich an – seinen engsten Freund in diesem Teil Berlins – und dann auf seine zitternden Hände im Nebel. In ihm ist kein Verrat und keine Kälte, nur eine überwältigende, zutiefst menschliche Angst.',
+            }
+          : doubts
+            ? {
+                en: 'Standing ankle-deep in wet cinders beneath the dark trees, neither of you needs to pretend anymore. Klaus stares toward the distant arc lights above the Pankow spur and shakes his head once, slowly, the way a man admits a truth he fought for weeks.',
+                de: 'Bis zu den Knöcheln in nassem Schlackengras unter den dunklen Bäumen muss keiner von euch mehr stark tun. Klaus blickt zu den fernen Lampen über dem Pankower Gleis und schüttelt einmal langsam den Kopf.',
+              }
+            : {
+                en: 'At the edge of the overgrown siding, damp wind carries the metallic clang of distant shunting cars. Klaus pulls his collar up, eyes fixed on the shadows beyond the coal shed, and suddenly stops walking.',
+                de: 'Am Rand des verwachsenen Gleises trägt der nasse Wind das ferne Klirren von Güterwagen herüber. Klaus schlägt den Kragen hoch, blickt auf die Schatten hinter dem Kohlenschuppen – und bleibt plötzlich stehen.',
+              };
+
+      return [
+        {
+          en: 'Beneath wet alder branches short of the old Pankow signal shed, fog hangs low over cold gravel. Klaus Richter emerges silently from the tree line a minute later, wearing his dark wool coat with both hands crammed into his pockets.',
+          de: 'Unter feuchten Erlenzweigen kurz vor dem alten Pankower Stellwerk hängt Nebel tief über dem kalten Schotter. Eine Minute später tritt Klaus Richter still aus dem Schatten der Bäume, den dunklen Wollmantel bis zum Kinn geschlossen.',
+        },
+        middleParagraph,
+      ];
+    },
+    dialogue: (state) => {
+      const pressured = Boolean(state.storyFlags?.klaus_pressured);
+      if (pressured) {
+        return [
+          {
+            id: 'klaus_meeting_backout_pressured',
+            speaker: { en: 'Klaus Richter', de: 'Klaus Richter' },
+            text: {
+              en: '“I tried, {{playerName}}… I walked all the way here telling myself not to fail you. I can’t step out into those lights. I’m sorry. Go if you have to—or come back before patrols sweep the alley. I won’t tell a soul I saw you here.”',
+              de: '„Ich habe es versucht, {{playerName}}… den ganzen Weg hierher habe ich mir eingeredet, standhaft zu bleiben. Ich schaffe den Schritt in dieses Licht nicht. Es tut mir leid. Geh, wenn du musst – oder komm zurück. Ich werde keiner Menschenseele je ein Wort sagen.“',
+            },
+          },
+        ];
+      }
+      return [
+        {
+          id: 'klaus_meeting_backout_warm',
+          speaker: { en: 'Klaus Richter', de: 'Klaus Richter' },
+          text: {
+            en: '“Forgive me, {{playerName}}. Out here in the dark, every piece of my life back on Dunckerstraße—my mother, tomorrow morning, everything—just hit me at once. I can’t climb over that fence tonight. Whatever you decide right now, I swear to you I’m walking straight home and keeping my mouth shut.”',
+            de: '„Verzeih mir, {{playerName}}. Hier draußen im Dunkeln fällt plötzlich alles über mich herein – meine Mutter, der morgige Tag, alles. Ich kann heute Nacht nicht über diesen Zaun steigen. Was auch immer du jetzt tust: Ich schwöre dir, ich gehe still heim und sage niemandem ein Wort.“',
+          },
+        },
+      ];
+    },
+    choices: [
+      {
+        id: 'camp_a_continue_alone',
+        text: {
+          en: 'Grip his shoulder once in quiet understanding, and continue alone toward the northern embankment',
+          de: 'Ihm still die Schulter drücken und allein zum nördlichen Bahndamm weitergehen',
+        },
+        hint: {
+          en: 'Proceed forward alone into the crossing attempt',
+          de: 'Allein weitergehen und den Fluchtversuch wagen',
+        },
+        nextNodeId: 'camp_a_yard',
+        effects: {
+          setFlags: { chose_continue_alone: true },
+          unlockCharacters: ['hannes'],
+          setLocation: 'freight_yard',
+          setPeriod: 'night',
+          setTime: '23:10',
           setCampaignStage: 'freight_yard',
         },
+      },
+      {
+        id: 'camp_a_abandon_attempt',
+        text: {
+          en: 'Exhale slowly, turn back from the dark tracks, and abandon the attempt',
+          de: 'Langsam ausatmen, von den dunklen Gleisen umkehren und den Versuch abbrechen',
+        },
+        hint: {
+          en: 'Return safely to East Berlin and resume ordinary life (no ending triggered)',
+          de: 'Sicher nach Ost-Berlin zurückkehren und weiterleben (kein Spielende)',
+        },
+        nextNodeId: 'camp_a_abandoned_morning',
+        effects: {
+          setFlags: { chose_abandon_attempt: true },
+          clearCampaign: true,
+          markMissedOpportunity: 'route_over_the_wall',
+          addJournalEntries: ['klaus_attempt_abandoned'],
+          appendCharacterNote: {
+            characterId: 'klaus',
+            note: {
+              en: 'Turned back in honest fear at the northern meeting place; neither of you betrayed the other, and you abandoned the attempt too.',
+              de: 'Kehrte am Treffpunkt aus ehrlicher Angst um; keiner verriet den anderen, und auch du brachst den Versuch ab.',
+            },
+          },
+          setLocation: 'apartment',
+          advanceToNextMorning: true,
+        },
+      },
+    ],
+  },
+
+  camp_a_abandoned_morning: {
+    id: 'camp_a_abandoned_morning',
+    locationId: 'apartment',
+    time: '06:30',
+    timePeriod: 'morning',
+    paragraphs: [
+      {
+        en: 'Grey daylight creeps back through the lace curtains on Dunckerstraße. Your work boots stand muddy beside the stove, and your blue Personalausweis lies untouched on the shelf beside Anna’s letters.',
+        de: 'Graues Morgenlicht kriecht durch die Spitzengardinen an der Dunckerstraße. Deine Arbeitsstiefel stehen schlammig neben dem Ofen, und der blaue Personalausweis liegt unberührt neben Annas Briefen.',
+      },
+      {
+        en: 'You walked back through silent back streets before the curfew patrols swept the rail spur. The northern border crossing is behind you now—for good—yet you are alive, unarrested, and Klaus Richter is back in East Berlin too. Life in the divided city continues.',
+        de: 'Du bist vor den späten Streifen durch stille Seitenstraßen zurückgegangen. Der Versuch an den nördlichen Gleisen liegt nun hinter dir – doch du bist am Leben, in Freiheit, und auch Klaus Richter ist zurück in Ost-Berlin. Das Leben in der geteilten Stadt geht weiter.',
+      },
+    ],
+    choices: [
+      {
+        id: 'camp_a_abandoned_to_hub',
+        text: {
+          en: 'Wash the mud from your hands and begin the morning',
+          de: 'Den Schmutz von den Händen waschen und in den Tag gehen',
+        },
+        nextNodeId: 'daily_hub',
       },
     ],
   },
@@ -185,16 +414,25 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     locationId: 'freight_yard',
     time: '23:10',
     timePeriod: 'night',
-    paragraphs: [
-      {
-        en: 'Behind the dead brick signal shed north of Pankow, frost smells sharp on the steel rails. Hannes Kroll crouches beside a rusted switch lever in a dark oilskin jacket, listening to the distant clank of shunting cars half a mile south.',
-        de: 'Hinter dem verlassenen Ziegel-Stellwerk nördlich von Pankow riecht der Frost scharf auf den Stahlschienen. Hannes Kroll kauert in dunkler Wachsjacke neben einem verrosteten Weichenhebel und lauscht in die Dunkelheit.',
-      },
-      {
-        en: '“Patrol passes the concrete post every twenty minutes,” Hannes murmurs, pointing toward the boundary ditch where low barbed wire meets stacked masonry blocks. “Their second man always lingers by the brazier for two minutes before turning north. Do we wait out one full pass to verify tonight’s rhythm, or move right after their flashlights pass the shed?”',
-        de: '„Die Streife kommt alle zwanzig Minuten am Betonpfosten vorbei“, murmelt Hannes und deutet auf die Grabenböschung, wo niedriger Stacheldraht an gestapelte Mauersteine stößt. „Warten wir einen vollen Umlauf ab, um ihren Takt heute sicher zu kennen, oder gehen wir sofort nach dem ersten Lichtkegel?“',
-      },
-    ],
+    paragraphs: (state) => {
+      const aloneNote = state.storyFlags?.chose_continue_alone
+        ? {
+            en: 'Behind you, Klaus’s footsteps vanish quietly back into the Prenzlauer Berg fog. You step alone onto the cold gravel approach behind the dead brick signal shed, where frost smells sharp on the steel rails. Ahead beside a rusted switch lever crouches Hannes Kroll in a dark oilskin jacket, listening to the distant clank of shunting cars.',
+            de: 'Hinter dir verklingen Klaus’ Schritte still im Nebel Richtung Prenzlauer Berg. Du gehst allein weiter auf das kalte Schotterbett hinter dem verlassenen Ziegel-Stellwerk. Vorn neben einem verrosteten Weichenhebel kauert Hannes Kroll in dunkler Wachsjacke und lauscht in die Dunkelheit.',
+          }
+        : {
+            en: 'Behind the dead brick signal shed north of Pankow, frost smells sharp on the steel rails. Hannes Kroll crouches beside a rusted switch lever in a dark oilskin jacket, listening to the distant clank of shunting cars half a mile south.',
+            de: 'Hinter dem verlassenen Ziegel-Stellwerk nördlich von Pankow riecht der Frost scharf auf den Stahlschienen. Hannes Kroll kauert in dunkler Wachsjacke neben einem verrosteten Weichenhebel und lauscht in die Dunkelheit.',
+          };
+
+      return [
+        aloneNote,
+        {
+          en: '“Patrol passes the concrete post every twenty minutes,” Hannes murmurs, pointing toward the boundary ditch where low barbed wire meets stacked masonry blocks. “Their second man always lingers by the brazier for two minutes before turning north. Do we wait out one full pass to verify tonight’s rhythm, or move right after their flashlights pass the shed?”',
+          de: '„Die Streife kommt alle zwanzig Minuten am Betonpfosten vorbei“, murmelt Hannes und deutet auf die Grabenböschung, wo niedriger Stacheldraht an gestapelte Mauersteine stößt. „Warten wir einen vollen Umlauf ab, um ihren Takt heute sicher zu kennen, oder gehen wir sofort nach dem ersten Lichtkegel?“',
+        },
+      ];
+    },
     dialogue: [
       {
         id: 'camp_a_hannes_watch',
@@ -323,43 +561,58 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
   },
 
   // =========================================================================
-  // CAMPAIGN B: IM KOFFERRAUM (SMUGGLED OUT)
+  // CAMPAIGN B: IM KOFFERRAUM (SMUGGLED OUT) — THOMAS BERGER & VEHICLE CROSSING
   // =========================================================================
   camp_b_intro: {
     id: 'camp_b_intro',
-    locationId: 'courtyard',
+    locationId: 'back_lane_east',
     time: '17:45',
     timePeriod: 'evening',
     onEnterEffects: {
       setCampaign: { routeId: 'smuggled_out', stage: 'preparation' },
+      resolveThomasBetrayalRoll: true,
+      unlockCharacters: ['martin', 'thomas'],
       addJournalEntries: ['camp_b_committed'],
     },
-    paragraphs: [
-      {
-        en: 'At dusk on October 28, Frau Lindner waits by the second-floor landing with an empty milk pitcher so any eavesdropper sees ordinary neighborly chatter. Her fingers tremble slightly against the porcelain.',
-        de: 'In der Abenddämmerung des 28. Oktober wartet Frau Lindner mit einem leeren Milchtopf auf dem Flur, damit jedes lauschende Ohr nur Alltagsgeplauder hört. Ihre Finger zittern leicht am Porzellan.',
-      },
-      {
-        en: '“Martin Brandt called at the bakery payphone,” she whispers quickly. “Hospital clinic rosters are changing November first. Monday afternoon is his last medical van run under the old permit. He says if you still have a clean head, be behind the Greifswalder yard shed at four.”',
-        de: '„Martin Brandt hat vom Münztelefon an der Bäckerei angerufen“, flüstert sie rasch. „Ab ersten November gelten neue Dienstpläne für die Kliniken. Montagnachmittag ist seine letzte Arzneifahrt mit dem alten Passierschein. Wenn du ruhige Nerven hast, sei um vier hinter dem Schuppen an der Greifswalder Straße.“',
-      },
-    ],
-    dialogue: [
-      {
-        id: 'camp_b_lindner_warn',
-        speaker: { en: 'Frau Gerda Lindner', de: 'Frau Gerda Lindner' },
-        text: {
-          en: '“Remember Martin has two small children in Weißensee. Do not take a suitcase, do not say goodbye in the stairwell, and pray Herr Böttcher stays in his ground-floor parlor.”',
-          de: '„Vergiss nicht, Martin hat zwei kleine Kinder in Weißensee. Nimm keinen Koffer mit, verabschiede dich von niemandem im Hausflur und bete, dass Böttcher unten bleibt.“',
+    paragraphs: (state) => {
+      const hostile = Boolean(state.storyFlags?.thomas_hostility);
+      return [
+        {
+          en: 'At dusk on the day Thomas Berger finally named, you step out behind a grey brick side lane near Greifswalder Straße where a quiet handover has been arranged. No warm farewells, no crowd—just autumn mist clinging to the damp cobblestones.',
+          de: 'In der Abenddämmerung des Tages, den Thomas Berger endlich genannt hat, triffst du in einer grauen Seitenstraße nahe der Greifswalder Straße zur stillen Übergabe ein – ohne Abschied, ohne Zeugen, nur Herbstnebel über nassem Pflaster.',
         },
+        hostile
+          ? {
+              en: 'Thomas stands beside an iron gate with both hands deep in his coat pockets, his face hard as carved stone since your confrontation. “Tomorrow afternoon, four sharp, behind the warehouse lane,” he clips out without looking at you. “Do not bring luggage, do not look twice in the stairwell, and pray you keep your mouth shut once you step outside.”',
+              de: 'Thomas lehnt am Eisentor, die Hände tief in den Manteltaschen, das Gesicht seit eurer Auseinandersetzung hart wie Stein. „Morgen Nachmittag, Punkt vier hinter dem Lagerschuppen“, stößt er kühl hervor, ohne dich anzusehen. „Kein Gepäck, kein Aufsehen im Haus – und halten Sie den Mund.“',
+            }
+          : {
+              en: 'Thomas checks his wristwatch once without emotion. “Tomorrow afternoon at four, behind the Greifswalder delivery lane,” he tells you evenly. “The driver—Martin Brandt—holds clean hospital permits and asks nothing. Leave no note that draws eyes, carry nothing bulky, and be there on the minute.”',
+              de: 'Thomas wirft einen einzigen nüchternen Blick auf seine Armbanduhr. „Morgen Nachmittag um vier hinter der Zufahrt an der Greifswalder Straße“, sagt er gleichmütig. „Der Fahrer – Martin Brandt – hat gültige Klinikpapiere und stellt keine Fragen. Kein verdächtiges Gepäck, keine Verspätung.“',
+            },
+      ];
+    },
+    dialogue: (state) => [
+      {
+        id: 'camp_b_thomas_brief',
+        speaker: { en: 'Thomas Berger', de: 'Thomas Berger' },
+        text: state.storyFlags?.thomas_hostility
+          ? {
+              en: '“My part ends the moment that rear door shuts. Remember who arranged your chance—and don’t look for gratitude on either side.”',
+              de: '„Mein Teil endet in der Sekunde, in der sich die Tür schließt. Vergessen Sie nicht, wer das möglich gemacht hat – und erwarten Sie keine Wärme.“',
+            }
+          : {
+              en: '“Once you climb aboard tomorrow, there are no second thoughts and no excuses. Stay calm through the crossing.”',
+              de: '„Wenn Sie morgen einsteigen, gibt es kein Zurück und keine Ausreden. Bewahren Sie bis hinter dem Schlagbaum Ruhe.“',
+            },
       },
     ],
     choices: [
       {
         id: 'camp_b_prepare_apt',
         text: {
-          en: 'Nod gratefully, carry her pitcher downstairs as cover, and pack nothing conspicuous',
-          de: 'Dankbar nicken und oben im Zimmer nur das Nötigste einstecken',
+          en: 'Nod quietly, keep every move ordinary back at home, and pack only your papers and Anna’s letters',
+          de: 'Still nicken, zu Hause völlig unauffällig bleiben und nur Ausweis und Annas Briefe einstecken',
         },
         nextNodeId: 'camp_b_farewell',
         effects: {
@@ -378,8 +631,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     timePeriod: 'afternoon',
     paragraphs: [
       {
-        en: 'Monday afternoon smells of wet coal smoke. You leave the brass key on the table beside an unremarkable laundry note, slipping only your Personalausweis, Anna’s photograph, and her folded letters into your coat lining.',
-        de: 'Montagnachmittag riecht die Luft nach nassem Kohlenrauch. Du lässt den Wohnungsschlüssel neben einem harmlosen Wäschezettel auf dem Tisch und steckst nur Ausweis, Annas Foto und ihre Briefe ins Mantelfutter.',
+        en: 'Afternoon smells of wet coal smoke. You leave the brass key on the table beside an unremarkable laundry note, slipping only your Personalausweis, Anna’s photograph, and her folded letters inside your coat.',
+        de: 'Der Nachmittag riecht nach nassem Kohlenrauch. Du lässt den Wohnungsschlüssel neben einem harmlosen Wäschezettel auf dem Tisch und steckst nur Ausweis, Annas Foto und ihre Briefe in die Manteltasche.',
       },
       {
         en: 'On the ground floor, Herr Böttcher stands sorting circulars beside the front mailboxes as your footsteps reach the bottom landing.',
@@ -422,23 +675,31 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     locationId: 'street_schoenhauser',
     time: '16:05',
     timePeriod: 'afternoon',
-    paragraphs: [
-      {
-        en: 'Behind a grey brick pharmacy warehouse off Greifswalder Straße, Martin Brandt’s green panel van idles softly, loaded with strapped wooden crates stenciled with sterilization depot numbers. A false floor space behind the forward bulkhead leaves barely room for knees drawn tight to your chest.',
-        de: 'Hinter einem grauen Ziegelschuppen an der Greifswalder Straße läuft Martin Brandts grüner Lieferwagen leise im Stand, beladen mit vernagelten Holzkisten. Hinter der vorderen Trennwand bleibt ein enger Hohlraum – gerade groß genug, die Knie an die Brust zu ziehen.',
-      },
-      {
-        en: 'Before sliding the outer crates shut, Martin studies your face steadily in the dim courtyard light. “If they open the doors at the crossing, it is prison for both of us—no heroics, no lies that collapse under one glance. Tell me straight: are your nerves steady?”',
-        de: 'Bevor er die vorderen Kisten davorschiebt, mustert Martin Brandt dein Gesicht im grauen Hoflicht. „Wenn sie die Türen am Schlagbaum öffnen, kostet es uns beide Jahre – kein Heldentum, keine Ausreden. Sag mir offen: Hältst du die Stille aus?“',
-      },
-    ],
+    paragraphs: (state) => {
+      const hostile = Boolean(state.storyFlags?.thomas_hostility);
+      return [
+        {
+          en: 'Behind a grey brick warehouse off Greifswalder Straße, the arranged green transport van idles quietly—while Martin Brandt waits beside the rear door in a plain driver’s coat, checking the lane mirror once before beckoning you forward.',
+          de: 'Hinter einem grauen Ziegelschuppen an der Greifswalder Straße läuft der vermittelte grüne Lieferwagen leise im Stand; Martin Brandt steht im schlichten Fahrermantel an der Hecktür und winkt dich knapp heran.',
+        },
+        hostile
+          ? {
+              en: 'Thomas Berger is nowhere in sight—only a cold, uneasy silence hangs over the yard as you realize you entrusted your life to an intermediary who despises interference and owes you nothing.',
+              de: 'Von Thomas Berger ist weit und breit nichts zu sehen – nur eine eisige Ungewissheit liegt über dem Hof, während du spürst, wie wenig ein verbitterter Vermittler dir schuldet.',
+            }
+          : {
+              en: 'Before closing the rear doors, Martin studies your face quietly in the grey courtyard light. “No false promises—once this vehicle rolls toward the crossing, only silence and luck stand between us and prison. Keep your nerve steady.”',
+              de: 'Bevor er die Hecktür schließt, blickt Martin dich im grauen Hoflicht ruhig an. „Keine falschen Versprechen – sobald wir losfahren, liegen nur Stille und Glück zwischen uns und dem Gefängnis. Bewahren Sie die Nerven.“',
+            },
+      ];
+    },
     dialogue: [
       {
         id: 'camp_b_martin_dialogue',
         speaker: { en: 'Martin Brandt', de: 'Martin Brandt' },
         text: {
-          en: '“Do not hold your breath so loud they hear you exhale when the engine cuts off. Breathe slow through your nose, and do not shift once I lock the latch.”',
-          de: '„Halt die Luft nicht so lange an, dass man dich keuchen hört, wenn der Motor ausgeht. Ruhig durch die Nase atmen und nicht rühren.“',
+          en: '“Do not speak, do not move once the engine stops, and trust nothing until the cab doors open on the other side.”',
+          de: '„Kein Wort, keine Bewegung, sobald der Motor ausgeht – warten Sie still, bis sich die Tür auf der anderen Seite öffnet.“',
         },
       },
     ],
@@ -446,8 +707,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       {
         id: 'camp_b_steady_answer',
         text: {
-          en: 'Look Martin in the eye, thank him honestly for his courage, and climb silently into the crate recess',
-          de: 'Martin fest ansehen, ihm ehrlich für seinen Mut danken und still in das Versteck klettern',
+          en: 'Give a calm nod, step quietly inside without panic, and hold your composure',
+          de: 'Ruhig nicken, gefasst einsteigen und Haltung bewahren',
         },
         nextNodeId: 'camp_b_checkpoint',
         effects: {
@@ -461,8 +722,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       {
         id: 'camp_b_nervous_answer',
         text: {
-          en: 'Ask twice how fast he plans to drive past the barrier and scramble awkwardly behind the crates',
-          de: 'Nervös zweimal nachfragen, wie schnell er über den Übergang fährt, und hastig hineinklettern',
+          en: 'Ask twice whether Thomas truly cleared this run and climb in visibly shaken',
+          de: 'Nervös zweimal nachfragen, ob Thomas diese Fahrt wirklich abgesichert hat, und unruhig einsteigen',
         },
         nextNodeId: 'camp_b_checkpoint',
         effects: {
@@ -484,28 +745,28 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     timePeriod: 'evening',
     paragraphs: [
       {
-        en: 'Brakes squeal on wet cobbles. The engine dies. Outside the thin wooden partition, heavy boots crunch around the fenders while an inspector runs a pencil down Martin’s typed hospital manifest.',
-        de: 'Bremsen quietschen auf nassem Pflaster. Der Motor verstummt. Vor der dünnen Holzwand knirschen Stiefel um die Kotflügel, während ein Kontrolleur Martin Brandts Frachtpapiere prüft.',
+        en: 'Brakes squeal on wet cobbles. The engine dies. Outside the rear partition, heavy boots crunch across the yard while a border guard questions the driver beside the cab window.',
+        de: 'Bremsen quietschen auf nassem Pflaster. Der Motor verstummt. Draußen knirschen schwere Stiefel über das Pflaster, während ein Grenzposten am Fahrerfenster die Papiere prüft.',
       },
       {
-        en: 'A sharp knuckle raps twice against the rear steel door. From the cab, Martin’s door creaks open—and for one frozen minute the beam of an inspection torch flickers through the vertical seam above your shoulder.',
-        de: 'Ein harter Knöchel klopft zweimal gegen die Hecktür. Vorn quietscht die Fahrertür, und eine Minute lang streicht der Strahl einer Kontrolllampe über den schmalen Spalt dicht über deiner Schulter.',
+        en: 'A sharp knuckle raps twice against the rear steel door. For one endless minute, every heartbeat seems louder than the wind outside—until either the barrier lifts or boots gather around the latch.',
+        de: 'Ein harter Knöchel klopft zweimal gegen die Hecktür. Eine endlose Minute lang scheint jeder Herzschlag lauter als der Wind draußen – bis sich der Schlagbaum hebt oder schwere Schritte näher treten.',
       },
     ],
     choices: [
       {
         id: 'camp_b_hold_still',
         text: {
-          en: 'Keep your lungs slow, press your palms flat against the floorboard, and trust Martin to talk them clear',
-          de: 'Ganz ruhig atmen, die Handflächen fest auf den Boden drücken und darauf vertrauen, dass Martin ruhig redet',
+          en: 'Keep your breathing slow and motionless in complete silence until the engine starts again',
+          de: 'Ruhig und reglos in völliger Stille abwarten, bis der Motor wieder anspringt',
         },
         nextNodeId: resolveCampaignBOutcome,
       },
       {
         id: 'camp_b_shift_weight',
         text: {
-          en: 'Shift your cramped leg slightly to reach your Personalausweis inside your coat',
-          de: 'Das verkrampfte Bein leicht verschieben, um den Ausweis griffbereit zu halten',
+          en: 'Shift abruptly in panic to check your coat pocket for your Personalausweis',
+          de: 'In Unruhe plötzlich nach dem Ausweis in der Manteltasche tasten',
         },
         nextNodeId: resolveCampaignBOutcome,
         effects: {
@@ -550,35 +811,35 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
   },
 
   // =========================================================================
-  // CAMPAIGN C: DER TUNNEL (THE TUNNEL)
+  // CAMPAIGN C: DER TUNNEL (THE TUNNEL) — FRIEDRICH & MICHAEL WEBER
   // =========================================================================
   camp_c_intro: {
     id: 'camp_c_intro',
-    locationId: 'backroom_friedrichshain',
-    time: '19:20',
+    locationId: 'friedrich_flat',
+    time: '19:40',
     timePeriod: 'evening',
     onEnterEffects: {
       setCampaign: { routeId: 'the_tunnel', stage: 'cellar_prep' },
-      unlockCharacters: ['friedrich'],
+      unlockCharacters: ['friedrich', 'michael', 'klara', 'heinrich'],
       addJournalEntries: ['camp_c_committed'],
     },
     paragraphs: [
       {
-        en: 'Two evenings after October 27, Klara Hoffmann intercepts you outside the Warschauer corner and leads you through a dark coal corridor to Heinrich Voss. Beneath a shaded desk lamp lies a single pencil-drawn cellar cross-section—no street names written, only timber measurements and a tapping rhythm.',
-        de: 'Zwei Abende nach dem 27. Oktober fängt Klara Hoffmann dich an der Warschauer Ecke ab und führt dich durch einen dunklen Kohlenflur zu Heinrich Voss. Unter einer abgeschirmten Lampe liegt eine schlichte Kellergrundriss-Skizze – keine Straßennamen, nur Stützmaße und ein Klopfrhythmus.',
+        en: 'Dusk settles cold over Prenzlauer Berg on the one night Michael Weber has confirmed from West Berlin. In Friedrich’s small parlor, coats are pulled silently from hooks: Johanna knots wool scarves securely around six-year-old Lukas and little Emma, whispering that tonight is a quiet game of follow-the-leader where nobody speaks above a breath.',
+        de: 'Kalte Dämmerung legt sich über Prenzlauer Berg an jener einzigen Nacht, die Michael Weber aus West-Berlin bestätigt hat. In Friedrichs kleinem Zimmer werden still die Mäntel genommen: Johanna bindet dem sechsjährigen Lukas und der kleinen Emma wollene Schals um und flüstert, heute Nacht gelte das leiseste Schweigespiel ihres Lebens.',
       },
       {
-        en: '“Our contact on the western side—Friedrich Weber—sent word through church mail,” Heinrich says quietly, rubbing clay from beneath his fingernails. “The gallery is two meters short of his basement coal vault. Seven people go through together in two nights: Klara, my younger sister, two cousins, and you.”',
-        de: '„Unser Mann auf westlicher Seite – Friedrich Weber – hat über Gemeindepost Zeichen gegeben“, sagt Heinrich leise. „Der Gang reicht bis auf zwei Meter an seinen Kohlenkeller heran. In zwei Nächten gehen sieben Leute hinüber: Klara, meine Schwester, zwei Verwandte und du.“',
+        en: 'Slipping out two at a time toward an abandoned courtyard near northern Mitte, you find the others already waiting inside a shuttered washhouse: Klara Hoffmann and Heinrich Voss—whom you crossed paths with during the long wait—alongside two quiet, unnamed neighbors clutching small cloth bundles. Nobody knows everyone by full name; only shared need holds the room together.',
+        de: 'Zu zweit schleicht ihr durch die Seitenstraßen zu einem verlassenen Waschhaus nahe dem nördlichen Mitte. Dort warten bereits die Übrigen: Klara Hoffmann und Heinrich Voss sowie zwei stille unbekannte Nachbarn mit kleinen Stoffbündeln. Nicht jeder kennt den anderen mit vollem Namen – nur gemeinsames Vertrauen hält den Raum zusammen.',
       },
     ],
     dialogue: [
       {
-        id: 'camp_c_klara_rule',
-        speaker: { en: 'Klara Hoffmann', de: 'Klara Hoffmann' },
+        id: 'camp_c_friedrich_rule',
+        speaker: { en: 'Friedrich Weber', de: 'Friedrich Weber' },
         text: {
-          en: '“No heroics down there, {{playerName}}. Nobody runs ahead and leaves the person behind them in dark water. When Friedrich knocks three-and-two from his cellar wall, we move together.”',
-          de: '„Unten gibt es keine Alleingänge, {{playerName}}. Niemand kriecht voraus und lässt den Nächsten im dunklen Wasser zurück. Erst wenn Friedrich dreimal und zweimal klopft, öffnen wir.“',
+          en: '“Everyone stays within hand’s reach of the coat ahead—Johanna and the children go close to the front, Klara and Heinrich behind them, and I’ll count every face with {{playerName}} before we step down. Once we leave this courtyard behind, there is no turning back to East Berlin.”',
+          de: '„Alle bleiben auf Armlänge am Mantel des Vordermanns – Johanna und die Kinder nach vorn, Klara und Heinrich dahinter, und ich zähle mit {{playerName}} jeden Einzelnen, bevor wir hinabsteigen. Ein Zurück nach Ost-Berlin gibt es danach nicht mehr.“',
         },
       },
     ],
@@ -586,14 +847,15 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       {
         id: 'camp_c_head_to_cellar',
         text: {
-          en: 'Commit to the group schedule and meet at the northern Mitte cellar before midnight tomorrow',
-          de: 'Dich an den Zeitplan der Gruppe binden und morgen vor Mitternacht im Keller in Mitte erscheinen',
+          en: 'Help Johanna keep the children calm and descend quietly into the dark basement',
+          de: 'Johanna helfen, die Kinder ruhig zu halten, und still in den dunklen Keller hinabsteigen',
         },
         nextNodeId: 'camp_c_cellar',
         effects: {
           setLocation: 'tunnel_cellar',
+          setPeriod: 'night',
+          setTime: '23:20',
           setCampaignStage: 'cellar_seepage',
-          advanceToNextMorning: true,
         },
       },
     ],
@@ -606,30 +868,29 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     timePeriod: 'night',
     paragraphs: [
       {
-        en: 'Beneath a condemned laundry courtyard in northern Mitte, candlelight flickers off wet brick arches. Cold autumn rain has pushed groundwater ankle-deep against the entry trench, and two timber props lean slightly under sandy loam.',
-        de: 'Unter einem halb leerstehenden Waschhaus-Hof im nördlichen Mitte flackert Kerzenlicht über feuchte Ziegelbögen. Herbstregen hat Grundwasser knöcheltief in den Einstieg gedrückt, und zwei Stützhölzer geben leicht unter sandigem Lehm nach.',
+        en: 'Beneath the damp brick arches of the cellar, candlelight catches cold autumn groundwater pooling ankle-deep near the narrow opening. One of the wooden support frames along the threshold sits slightly loose from wet earth—while upstairs on the dark street, the faint echo of distant footsteps makes one of the unnamed neighbors stiffen in fear.',
+        de: 'Unter den feuchten Ziegelbögen des Kellers schimmert Kerzenlicht auf kaltem Herbstwasser am schmalen Einstieg. Ein Stützrahmen am Zugang sitzt leicht locker im feuchten Grund – während oben auf der Straße ein fernes Geräusch einen der stillen Nachbarn zusammenzucken lässt.',
       },
       {
-        en: 'Heinrich wipes mud from his forehead. “Before we haul the last spoil sacks out to the yard bin, we can either spend forty minutes bailing water and tightening that oak brace—or start crawling right now while the street above sounds empty.”',
-        de: 'Heinrich wischt sich Schlamm von der Stirn. „Entweder wir schöpfen erst vierzig Minuten lang Wasser ab und keilen den Eichenbalken fest – oder wir kriechen sofort los, solange es oben auf der Straße still ist.“',
+        en: 'Friedrich glances quietly at you while holding Emma steady against his chest. “Either we take ten calm minutes to wedge that brace tight and bail the worst of the water before Lukas and the others move through—or we start moving immediately while the street above feels still.”',
+        de: 'Friedrich sieht dich ruhig an, während er die kleine Emma fest im Arm hält. „Entweder wir nehmen uns zehn ruhige Minuten, schlagen den Keil nach und schöpfen das Wasser ab, bevor die Kinder hindurchmüssen – oder wir kriechen sofort los, solange oben Stille herrscht.“',
       },
     ],
     choices: [
       {
         id: 'camp_c_shore_and_bail',
         text: {
-          en: 'Take a bucket, help Heinrich wedge the timber brace tight, and bail the sump first',
-          de: 'Einen Eimer nehmen, mit Heinrich den Stützbalken nachkeilen und zuerst das Wasser ausschöpfen',
+          en: 'Steady the loose brace quietly and bail the entry hollow before guiding the children in',
+          de: 'Den Rahmen still nachkeilen und die Senke ausschöpfen, bevor die Kinder einsteigen',
         },
         nextNodeId: 'camp_c_descent',
         effects: {
-          updateCharacterState: { characterId: 'heinrich', trustDelta: 10 },
+          updateCharacterState: { characterId: 'friedrich', trustDelta: 10 },
           appendCharacterNote: {
-            characterId: 'klara',
-            trustDelta: 8,
+            characterId: 'friedrich',
             note: {
-              en: 'Respected your steadiness shoring the cellar brace and bailing groundwater before entering the shaft.',
-              de: 'Schätzte deine Ruhe beim Abstützen des Kellers und Ausschöpfen des Wassers.',
+              en: 'Trusted your calm hands at the cellar threshold when his wife and children needed steady nerves most.',
+              de: 'Vertraute deiner Besonnenheit am Kellereingang, als seine Frau und Kinder ruhige Nerven brauchten.',
             },
           },
           setCampaignStage: 'descent',
@@ -638,13 +899,13 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       {
         id: 'camp_c_ignore_seepage',
         text: {
-          en: 'Urge them to skip extra bailing and push into the crawlspace immediately',
-          de: 'Darauf drängen, nicht weiter auszuschöpfen, sondern sofort loszukriechen',
+          en: 'Skip checking the wet brace and urge the line into the dark passage at once',
+          de: 'Das Wasser übergehen und die Gruppe sofort in den dunklen Gang drängen',
         },
         nextNodeId: 'camp_c_descent',
         effects: {
           setFlags: { camp_c_ignored_seepage: true },
-          updateCharacterState: { characterId: 'heinrich', trustDelta: -8 },
+          updateCharacterState: { characterId: 'friedrich', trustDelta: -10 },
           setCampaignStage: 'descent',
         },
       },
@@ -660,17 +921,17 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       const hasLamp = state.inventory.some((i) => i.id === 'pocket_lamp');
       return [
         {
-          en: 'Single file beneath the cobblestone road, air smells sharply of wet clay and candle wax. Halfway through the narrow timber gallery, Heinrich’s younger sister freezes ahead of you when distant tram bells rumble faintly overhead through the earth.',
-          de: 'Hintereinander kriecht ihr unter dem Straßenpflaster entlang; die Luft riecht scharf nach feuchtem Lehm und Wachs. Auf halbem Weg erstarrt Heinrichs jüngere Schwester vor dir, als über euren Köpfen dumpf eine Straßenbahn durch die Erde dröhnt.',
+          en: 'Moving single file beneath the sleeping city, nobody speaks. Halfway through the cramped dark, an elderly neighbor ahead of you loses her breath against the chill earth while six-year-old Lukas whimpers once behind Johanna’s coat. Every shoulder in the line locks tight at once.',
+          de: 'Hintereinander bewegt ihr euch lautlos unter der schlafenden Stadt vorwärts. Auf halbem Weg stockt vor dir eine ältere Nachbarin mit flachem Atem in der Kälte, und hinter Johannas Mantel wimmert der kleine Lukas leise auf. Sofort hält die ganze Reihe inne.',
         },
         hasLamp
           ? {
-              en: 'You cup your repaired pocket lamp gently with three fingers so a warm sliver of light steadies the timber ceiling beside her shoulder.',
-              de: 'Du schirmst deine selbst reparierte Taschenlampe mit drei Fingern ab, sodass ein ruhiger Lichtschein an der Holzverschalung neben ihr Halt gibt.',
+              en: 'You cup your repaired pocket lamp gently inside three fingers so a dim, reassuring glow steadies Lukas’s eyes and calms the trembling stranger ahead of you without spilling light.',
+              de: 'Du schirmst deine selbst reparierte Taschenlampe mit drei Fingern ab, sodass ein ruhiger kleiner Lichtschein Lukas und der zitternden Nachbarin vor dir Halt gibt.',
             }
           : {
-              en: 'In near-total darkness behind her boots, only your voice and the steady hand on her heel keep panic from spreading down the line.',
-              de: 'In fast völliger Dunkelheit hinter ihr sind nur deine ruhige Stimme und eine Hand am Stiefel Halt gegen die aufsteigende Panik.',
+              en: 'In total blackness beneath the street, only a quiet hand on the boots ahead and calm, even whispers can keep fear from turning into panic.',
+              de: 'In völliger Dunkelheit unter der Straße können nur eine ruhige Hand und leise, gefasste Worte verhindern, dass Angst in Panik umschlägt.',
             },
       ];
     },
@@ -678,25 +939,31 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       {
         id: 'camp_c_steady_group',
         text: {
-          en: 'Whisper steadily, pace your breathing with hers, and move forward one timber frame at a time',
-          de: 'Ruhig zusprechen, gemeinsam durchatmen und Feld um Feld im Takt weiterkriechen',
+          en: 'Whisper steadily to Lukas and the neighbor, pace everyone’s breathing, and move together in calm rhythm',
+          de: 'Lukas und der Nachbarin ruhig zusprechen, gemeinsam atmen und im ruhigen Takt weiterkriechen',
         },
         nextNodeId: 'camp_c_breakthrough',
         effects: {
-          updateCharacterState: { characterId: 'klara', trustDelta: 8 },
+          updateCharacterState: [
+            { characterId: 'klara', trustDelta: 8 },
+            { characterId: 'heinrich', trustDelta: 8 },
+          ],
           setCampaignStage: 'breakthrough',
         },
       },
       {
         id: 'camp_c_push_past',
         text: {
-          en: 'Tell everyone sharply to hurry forward before groundwater rises behind you',
-          de: 'Scharf zur Eile antreiben, bevor hinter euch noch mehr Wasser nachläuft',
+          en: 'Hiss sharply for everyone to hurry forward immediately before rising cold catches up',
+          de: 'Zischend zur Eile antreiben, bevor die Kälte oder Schritte euch einholen',
         },
         nextNodeId: 'camp_c_breakthrough',
         effects: {
           setFlags: { camp_c_rushed_crawl: true },
-          updateCharacterState: { characterId: 'klara', trustDelta: -8 },
+          updateCharacterState: [
+            { characterId: 'klara', trustDelta: -8 },
+            { characterId: 'friedrich', trustDelta: -8 },
+          ],
           setCampaignStage: 'breakthrough',
         },
       },
@@ -710,17 +977,17 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     timePeriod: 'night',
     paragraphs: [
       {
-        en: 'At the far clay face, Heinrich presses his ear against cold earth. Faintly through brick and mortar comes the deliberate cadence from West Berlin: tap-tap-tap… pause… tap-tap. Friedrich Weber is waiting directly beyond the final beam.',
-        de: 'An der vordersten Lehmwand legt Heinrich sein Ohr an die kalte Erde. Dumpf durch Ziegel und Mörtel klingt das vereinbarte Zeichen von westlicher Seite: dreimal kurz… Pause… zweimal kurz. Friedrich Weber wartet direkt hinter dem letzten Balken.',
+        en: 'At the far earthen wall, Friedrich presses his palm flat against cold mortar. Faintly from the Wedding cellar ahead comes the deliberate signal from his brother Michael: three soft taps, pause, two soft taps. Johanna gathers Lukas and Emma close as the final planks shift inward toward West Berlin.',
+        de: 'An der vordersten Wand legt Friedrich die Handfläche an das kalte Mauerwerk. Dumpf aus dem Weddinger Keller erklingt das verabredete Zeichen seines Bruders Michael: dreimal leise, Pause, zweimal leise. Johanna zieht Lukas und Emma dicht an sich, während sich die letzte Verkleidung nach West-Berlin öffnet.',
       },
     ],
     dialogue: [
       {
-        id: 'camp_c_friedrich_knock',
-        speaker: { en: 'Friedrich Weber (Beyond the Wall)', de: 'Friedrich Weber (Jenseits der Mauer)' },
+        id: 'camp_c_michael_knock',
+        speaker: { en: 'Michael Weber (Wedding Cellar)', de: 'Michael Weber (Keller im Wedding)' },
         text: {
-          en: '“Three and two… we’re braced on this side. Pull the last boarding cleanly, no heavy strikes.”',
-          de: '„Drei und zwei… hier drüben ist alles abgestützt. Die letzte Verschalung sauber ziehen, keine lauten Schläge.“',
+          en: '“Friedrich—is Johanna and the little ones right there with you? Send the children through first into my arms, keep everyone quiet, and clear the line together!”',
+          de: '„Friedrich – sind Johanna und die Kinder direkt bei dir? Reich die Kleinen zuerst in meine Arme, bleibt ganz ruhig und kommt alle geordnet herüber!“',
         },
       },
     ],
@@ -728,12 +995,15 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       {
         id: 'camp_c_pull_last_board',
         text: {
-          en: 'Hand Heinrich the wedge bar and keep the line calm as the western opening clears',
-          de: 'Heinrich das Brecheisen reichen und die Gruppe ruhig halten, während sich der Ausgang öffnet',
+          en: 'Lift Lukas and Emma gently toward Michael’s hands, help Friedrich’s wife through, and follow with Klara and Heinrich',
+          de: 'Lukas und Emma behutsam zu Michael hinaufreichen, Johanna helfen und mit Klara und Heinrich folgen',
         },
         nextNodeId: resolveCampaignCOutcome,
         effects: {
-          updateCharacterState: { characterId: 'friedrich', trustDelta: 15 },
+          updateCharacterState: [
+            { characterId: 'friedrich', trustDelta: 12 },
+            { characterId: 'michael', trustDelta: 15 },
+          ],
         },
       },
     ],
@@ -749,8 +1019,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     },
     paragraphs: [
       {
-        en: 'Dry cellar air rushes inward around the timber frame as Friedrich Weber’s lantern catches everyone’s eyes in West Berlin.',
-        de: 'Trockene Kellerluft strömt herein, als Friedrich Webers Lampe euch auf West-Berliner Boden entgegenleuchtet.',
+        en: 'Dry cellar air rushes inward as Michael Weber catches Lukas and Emma in both arms, pulling Johanna clear while Friedrich steps through beside his brother—and then Friedrich turns back to help hoist the rest of your group onto solid West Berlin stone before you set off into the night toward Anna.',
+        de: 'Trockene Kellerluft strömt herein, als Michael Weber Lukas und Emma auffängt und Johanna herüberzieht, während Friedrich an die Seite seines Bruders tritt – und noch einmal mit anfasst, um euch Übrige auf festen West-Berliner Boden zu ziehen, ehe du durch die Nacht zu Anna aufbrichst.',
       },
     ],
     choices: [],
@@ -766,15 +1036,15 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     },
     paragraphs: [
       {
-        en: 'A beam groans violently as muddy water surges behind the heels of the last climber—while heavy shouting breaks out down the eastern cellar stairs.',
-        de: 'Ein Stützbalken ächzt laut unter drückendem Grundwasser, während über der östlichen Kellertreppe plötzlich schwere Stiefel und Rufe hallen.',
+        en: 'A beam groans violently as muddy groundwater surges behind the group—while heavy shouting and blinding flashlights break out down the eastern cellar stairwell before the final opening clears.',
+        de: 'Ein Stützbalken ächzt laut unter drückendem Grundwasser, während über der östlichen Kellertreppe plötzlich schwere Stiefel, Rufe und Taschenlampen aufblitzen, bevor alle hindurch sind.',
       },
     ],
     choices: [],
   },
 
   // =========================================================================
-  // CAMPAIGN D: DER DRAHTSEILAKT (THE HIGH WIRE) — ANNA AS ACTIVE PARTNER
+  // CAMPAIGN D: DER DRAHTSEILAKT (THE ZIPLINE ESCAPE) — ANNA'S PLAN & PARTNER
   // =========================================================================
   camp_d_intro: {
     id: 'camp_d_intro',
@@ -787,12 +1057,12 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     },
     paragraphs: [
       {
-        en: 'At Köpenick parish hall, Sabine Richter and Aunt Hannelore sit beside a shaded enamel lamp with an unsealed envelope smelling faintly of Charlottenburg coal smoke. Inside is Anna’s handwriting—no cautious postal phrasing this time, every line urgent and clear.',
-        de: 'Im Gemeindehof in Köpenick sitzen Sabine Richter und Tante Hannelore neben einer abgeschirmten Emaillelampe vor einem offenen Umschlag aus Charlottenburg. Darin steht Annas Handschrift – diesmal ohne verdeckte Andeutungen, jedes Wort klar und offen.',
+        en: 'At Köpenick parish hall, Sabine Richter and Aunt Hannelore sit beside a shaded enamel lamp with the latest unsealed envelope carried from Charlottenburg. Inside is Anna’s handwriting—no cautious postal phrasing this time, every line urgent and clear.',
+        de: 'Im Gemeindehof in Köpenick sitzen Sabine Richter und Tante Hannelore neben einer abgeschirmten Emaillelampe vor dem letzten offenen Umschlag aus Charlottenburg. Darin steht Annas Handschrift – diesmal ohne jede Umschreibung, jedes Wort klar und offen.',
       },
       {
-        en: '“Ursula’s uncle checked the vacant warehouse gables across the narrow canal basin one more time,” Aunt Hannelore reads gently aloud. “Anna refuses to let you walk onto an empty dark roof without her standing across from you with the lamp.”',
-        de: '„Ursulas Onkel hat die alten Speichergiebel am schmalen Kanal noch einmal geprüft“, liest Tante Hannelore leise vor. „Und Anna weigert sich, dich auf ein leeres Dach steigen zu lassen, ohne dass sie selbst mit dem Lichtzeichen gegenüber steht.“',
+        en: '“Anna worked out every angle of this zipline crossing herself over the past six weeks,” Aunt Hannelore reads gently aloud. “She refuses to let you climb onto an empty dark roof without standing directly across from you on the western side with the signal lamp.”',
+        de: '„Anna hat diesen gesamten Seilbahn-Plan in den letzten sechs Wochen allein durchdacht und vorbereitet“, liest Tante Hannelore leise vor. „Sie weigert sich, dich auf ein dunkles Dach steigen zu lassen, ohne selbst auf westlicher Seite mit dem Lichtzeichen gegenüberzustehen.“',
       },
     ],
     dialogue: [
@@ -800,8 +1070,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
         id: 'camp_d_hannelore_line',
         speaker: { en: 'Tante Hannelore', de: 'Tante Hannelore' },
         text: {
-          en: '“Understand me, {{playerName}}: Anna is nineteen, not a porcelain doll waiting in a parlor. She knows the danger just as well as you do—and if you break your word or try to rush her, she will step down before throwing both lives away.”',
-          de: '„Versteh das richtig, {{playerName}}: Anna ist neunzehn und keine Puppe im Salon. Sie kennt die Gefahr genauso gut wie du – wenn du unüberlegt drängst oder dein Wort brichst, bricht sie ab.“',
+          en: '“Understand me, {{playerName}}: Anna is nineteen, not a porcelain doll waiting in a parlor. She conceived this crossing and carries her share of the danger—if you try to rush her or break your word on that roof, she will call it off before throwing both lives away.”',
+          de: '„Versteh das richtig, {{playerName}}: Anna ist neunzehn und keine Puppe im Salon. Sie hat diesen Übergang selbst entworfen und trägt ihren Teil der Gefahr – wenn du unüberlegt drängst, bricht sie ab.“',
         },
       },
     ],
@@ -810,11 +1080,10 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
         id: 'camp_d_send_confirmation',
         text: {
           en: 'Write a final honest note back to Anna via Hannelore agreeing to wait on her signal',
-          de: 'Über Hannelore eine letzte ehrliche Nachricht an Anna schicken und ihr Wort geben, auf ihr Zeichen zu warten',
+          de: 'Über Hannelore eine letzte ehrliche Nachricht an Anna schicken und versprechen, auf ihr Zeichen zu warten',
         },
         nextNodeId: 'camp_d_anna_exchange',
         effects: {
-          annaTrustDelta: 3,
           setCampaignStage: 'anna_dialogue_relay',
         },
       },
@@ -944,28 +1213,31 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     time: '23:00',
     timePeriod: 'night',
     paragraphs: (state) => {
-      const trust = state.annaProfile?.trust ?? 80;
-      const closeness =
-        state.annaProfile?.closeness ?? state.relationshipWithAnna ?? 80;
-      const steady = trust >= 78 && closeness >= 76;
+      const brokenSteady = Boolean(
+        state.annaProfile?.promises.some(
+          (p) => p.id === 'promise_stay_steady' && p.status === 'broken'
+        )
+      );
+      const hesitantMood =
+        brokenSteady || state.storyFlags.zipline_doubts_response === 'concerned';
 
       return [
         {
-          en: 'Through the attic skylight, wind smells of wet slate and river oil. Across the narrow canal gap—barely fifteen yards away on the western gable ledge—a small silhouette in a wool coat steps beside an iron chimney.',
-          de: 'Durch die Dachluke riecht der Wind nach nassem Schiefer und Flusswasser. Jenseits der schmalen Kanallücke – kaum fünfzehn Schritte entfernt am westlichen Dachsims – tritt eine schlanke Gestalt im Wollmantel neben einen Eisenschornstein.',
+          en: 'Through the attic skylight, wind smells of wet slate and river oil. Across the narrow canal gap—barely fifteen yards away on the western gable ledge—a small silhouette in a wool coat steps beside an iron chimney where the anchored zipline meets dry stone.',
+          de: 'Durch die Dachluke riecht der Wind nach nassem Schiefer und Flusswasser. Jenseits der schmalen Kanallücke – kaum fünfzehn Schritte entfernt am westlichen Dachsims – tritt eine schlanke Gestalt im Wollmantel neben einen Eisenschornstein, an dem das gespannte Seil endet.',
         },
         {
           en: 'It is Anna. Even in the rain without a word spoken aloud, you know the tilt of her shoulders instantly. When the distant street patrol’s cigarette ember pauses near the lower quay wall, she raises one hand—not flashing the crossing light yet, holding you still.',
           de: 'Es ist Anna. Selbst im Regen erkennst du sofort die Haltung ihrer Schultern. Als unten am Kai kurz die Glut einer Streifen-Zigarette aufleuchtet, hebt sie ruhig eine Hand – und hält dich zurück, statt schon das Lichtzeichen zu geben.',
         },
-        steady
+        !hesitantMood
           ? {
               en: 'From her coat she pulls a folded piece of paper—showing only a faint pocket-lamp glow on two quiet words written large so you can read her will even across the dark gap: WAIT FOR MY TWO FLASHES.',
               de: 'Kurz leuchtet sie abgeschirmt auf ein gefaltetes Blatt an ihrer Brüstung, auf dem groß geschrieben steht: WARTE AUF ZWEI BLINKE.',
             }
           : {
-              en: 'Her posture looks tense, frightened by weeks of doubt and strained letters. She hesitates longer than expected, watching the water below and checking whether you will honor her pause instead of forcing the crossing.',
-              de: 'Ihre Haltung wirkt angespannt von wochenlangen Sorgen und stockendem Briefwechsel. Sie zögert lange und prüft, ob du ihr Zeichen wirklich abwartest, statt eigenmächtig vorzugehen.',
+              en: 'Her posture looks tense after the shared worries you both voiced in October. She hesitates longer than expected, watching the water below and checking carefully whether you will honor her pause instead of forcing the crossing.',
+              de: 'Ihre Haltung wirkt angespannt von den gemeinsamen Sorgen im Oktober. Sie zögert lange und prüft aufmerksam, ob du ihr Zeichen wirklich abwartest, statt eigenmächtig vorzugehen.',
             },
       ];
     },
@@ -988,15 +1260,13 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
         },
         nextNodeId: resolveCampaignDOutcome,
         effects: {
-          annaTrustDelta: 6,
-          annaClosenessDelta: 6,
           resolvePromise: { id: 'promise_stay_steady', status: 'kept' },
         },
       },
       {
         id: 'camp_d_rush_before_anna',
         text: {
-          en: 'Wave impatiently and step onto the open gable ridge before Anna flashes the green-clear',
+          en: 'Wave impatiently and move onto the open gable ridge before Anna flashes the clear signal',
           de: 'Ungeduldig winken und auf den offenen First hinaustreten, bevor Anna das Zeichen gibt',
         },
         nextNodeId: resolveCampaignDOutcome,
@@ -1005,7 +1275,6 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
             camp_d_ignored_anna_warning: true,
             camp_d_rushed_span: true,
           },
-          annaTrustDelta: -10,
           resolvePromise: { id: 'promise_stay_steady', status: 'broken' },
         },
       },

@@ -9,6 +9,17 @@ import {
   LOCATIONS,
 } from '../data/registries';
 import { createInitialRoutes, RUMOR_TEMPLATES } from '../data/rumors';
+import { getTunnelWaitStatus } from './tunnelHelpers';
+import {
+  getCarSmugglingWaitStatus,
+  getGlobalHiddenHeat,
+} from './carSmugglingHelpers';
+import {
+  applySlowHeatDecayOnDayAdvance,
+  INITIAL_HEAT,
+  MAX_HEAT,
+  syncHeatThresholdJournal,
+} from './heatSystem';
 import {
   BehaviorPatterns,
   BehaviorTag,
@@ -44,7 +55,7 @@ export function createInitialState(
   const startDate = '1961-08-27';
 
   return {
-    version: 5,
+    version: 8,
     playerName: cleanName,
     playerAge: 20,
     currentDate: startDate,
@@ -78,7 +89,9 @@ export function createInitialState(
       flags: {},
     },
     unlockedMemories: [],
-    officialAttention: 4,
+    officialAttention: INITIAL_HEAT,
+    heatLastDecayDay: 1,
+    quietOrdinaryDays: 0,
     behaviorPatterns: {
       workAbsences: 0,
       borderInquiries: 0,
@@ -120,8 +133,16 @@ export function createInitialState(
     missedOpportunities: [],
     turningPointReached: false,
     letters: [
-      { ...LETTER_TEMPLATES.anna_aug16 },
-      { ...LETTER_TEMPLATES.anna_aug08 },
+      {
+        ...LETTER_TEMPLATES.anna_aug16,
+        writtenDate: LETTER_TEMPLATES.anna_aug16.date,
+        receivedDate: '1961-08-21',
+      },
+      {
+        ...LETTER_TEMPLATES.anna_aug08,
+        writtenDate: LETTER_TEMPLATES.anna_aug08.date,
+        receivedDate: '1961-08-10',
+      },
     ],
     pendingLetters: [],
     storyFlags: {},
@@ -486,13 +507,28 @@ export function evaluateRouteAvailability(
 
   // Route A: Über die Mauer (Over the Wall)
   const routeA = cloneRoute('over_the_wall');
+  const abandonedWallAttempt = Boolean(state.storyFlags?.chose_abandon_attempt);
+  const klausAgreed = Boolean(state.storyFlags?.klaus_agreed_attempt);
+  const hannesOnlyBlocked =
+    Boolean(state.storyFlags?.declined_hannes) && !klausAgreed;
   const routeAMissed =
     missed.has('route_over_the_wall') ||
-    Boolean(state.storyFlags?.declined_hannes) ||
-    (state.dayNumber >= 59 && !routeA.trustEstablished && !isLockedOutcome(routeA.outcome));
-  const routeAScrutinyBlocked = attention >= 45;
+    abandonedWallAttempt ||
+    hannesOnlyBlocked ||
+    (state.dayNumber >= 59 &&
+      !routeA.trustEstablished &&
+      !klausAgreed &&
+      !isLockedOutcome(routeA.outcome));
+  const routeAScrutinyBlocked = false;
 
-  if (isLockedOutcome(routeA.outcome)) {
+  if (abandonedWallAttempt) {
+    routeA.available = false;
+    routeA.outcome = 'missed';
+    routeA.unavailableReason = {
+      en: 'You stepped back from the northern border tracks after Klaus turned back at the meeting place.',
+      de: 'Du bist nach Klaus’ Umkehr am Treffpunkt vom Fluchtversuch an den nördlichen Gleisen zurückgetreten.',
+    };
+  } else if (isLockedOutcome(routeA.outcome)) {
     routeA.available = true;
   } else if (routeAMissed) {
     routeA.available = false;
@@ -503,30 +539,41 @@ export function evaluateRouteAvailability(
     };
   } else if (routeAScrutinyBlocked) {
     routeA.available = false;
-    if (routeA.discovered) routeA.outcome = 'locked_out';
-    routeA.unavailableReason = {
-      en: 'Hannes Kroll stepped back because official scrutiny around you grew too dangerous.',
-      de: 'Hannes Kroll hat den Kontakt aus Vorsicht abgebrochen, da zu viel Verdacht auf dir liegt.',
-    };
-  } else if (routeA.discovered && !routeA.trustEstablished) {
+  } else if (routeA.discovered && !routeA.trustEstablished && !klausAgreed) {
     routeA.available = false;
     routeA.unavailableReason = {
-      en: 'You still need to meet Hannes Kroll directly and earn his trust at the rail yard.',
-      de: 'Du musst Hannes Kroll noch persönlich treffen und sein Vertrauen gewinnen.',
+      en: 'Requires finalizing trust at the northern siding or confirming plans with Klaus.',
+      de: 'Erfordert Vertrauen am nördlichen Gleis oder eine klare Verabredung mit Klaus.',
     };
   } else {
-    routeA.available = Boolean(routeA.discovered && routeA.trustEstablished);
-    routeA.unavailableReason = undefined;
+    routeA.available = Boolean(
+      routeA.discovered && (routeA.trustEstablished || klausAgreed)
+    );
+    routeA.unavailableReason =
+      routeA.available && attention >= 28
+        ? {
+            en: 'Heightened patrol pressure around your name makes any crossing along the northern tracks far riskier.',
+            de: 'Erhöhte Wachsamkeit rund um deinen Namen macht einen Übergang an den nördlichen Gleisen deutlich riskanter.',
+          }
+        : undefined;
   }
 
-  // Route B: Im Kofferraum (Smuggled Out)
+  // Route B: Im Kofferraum (Smuggled Out — Klaus Mechanic -> Thomas Berger)
   const routeB = cloneRoute('smuggled_out');
+  const hiddenHeat = getGlobalHiddenHeat(state);
+  const carAbandoned = Boolean(state.storyFlags?.car_smuggling_abandoned);
   const routeBMissed =
-    missed.has('route_smuggled_out') || Boolean(state.storyFlags?.martin_rejected);
-  const routeBCompromised =
-    attention >= 35 ||
-    Boolean(state.storyFlags?.authority_visited_home) ||
-    Boolean(state.storyFlags?.boettcher_antagonized && attention >= 25);
+    missed.has('route_smuggled_out') ||
+    carAbandoned ||
+    Boolean(state.storyFlags?.martin_rejected);
+  const routeBCompromised = false;
+  const carOpportunityDay = Number(state.storyFlags?.car_opportunity_day ?? 999);
+  const carReadyNow =
+    Boolean(state.storyFlags?.car_opportunity_ready) ||
+    (Boolean(state.storyFlags?.car_smuggling_waiting) &&
+      Boolean(state.storyFlags?.car_wait_initialized) &&
+      state.dayNumber >= carOpportunityDay) ||
+    Boolean(state.storyFlags?.martin_meeting_resolved && !state.storyFlags?.martin_rejected);
 
   if (isLockedOutcome(routeB.outcome)) {
     routeB.available = true;
@@ -534,96 +581,150 @@ export function evaluateRouteAvailability(
     routeB.available = false;
     if (routeB.discovered) routeB.outcome = 'missed';
     routeB.unavailableReason = {
-      en: 'Martin Brandt refused to risk his family after sensing hesitation or indiscretion.',
-      de: 'Martin Brandt lehnte ab, seine Familie bei Unvorsichtigkeit zu gefährden.',
+      en: 'The vehicle crossing arrangement quietly collapsed after discretion broke down.',
+      de: 'Die Fahrzeugvermittlung zerschlug sich nach zu viel Unvorsichtigkeit endgültig.',
     };
   } else if (routeBCompromised) {
     routeB.available = false;
-    if (routeB.discovered) routeB.outcome = 'locked_out';
+  } else if (
+    state.storyFlags?.car_smuggling_waiting &&
+    !carReadyNow
+  ) {
+    routeB.discovered = true;
+    routeB.trustEstablished = true;
+    routeB.available = false;
     routeB.unavailableReason = {
-      en: 'Official scrutiny around your name closed off Martin Brandt’s medical transport.',
-      de: 'Wegen behördlicher Aufmerksamkeit in deinem Haus kommt Martin Brandts Transport nicht infrage.',
+      en: 'Waiting through uncertain days for Thomas Berger to send word that a vehicle opening exists.',
+      de: 'Du wartest ungewisse Zeit auf Thomas Bergers Zeichen, dass ein Fahrzeugübergang bereitsteht.',
     };
+  } else if (carReadyNow) {
+    routeB.discovered = true;
+    routeB.trustEstablished = true;
+    routeB.available = true;
+    routeB.unavailableReason =
+      hiddenHeat >= 28
+        ? {
+            en: 'Checkpoint inspections are noticeably stricter while official attention stays elevated.',
+            de: 'Die Kontrollen am Schlagbaum sind bei erhöhter Aufmerksamkeit merklich strenger.',
+          }
+        : undefined;
   } else if (routeB.discovered && !routeB.trustEstablished) {
     routeB.available = false;
     routeB.unavailableReason = {
-      en: 'Requires earning Martin Brandt’s confidence in private via Frau Lindner.',
-      de: 'Erfordert ein vertrauliches Gespräch mit Martin Brandt über Frau Lindner.',
+      en: 'Requires accepting Klaus’s introduction and meeting Thomas Berger at the garage.',
+      de: 'Erfordert das Treffen mit Thomas Berger in Klaus’ Werkstatt.',
     };
   } else {
-    routeB.available = Boolean(routeB.discovered && routeB.trustEstablished);
+    routeB.available = false;
     routeB.unavailableReason = undefined;
   }
 
-  // Route C: Der Tunnel (The Tunnel)
+  // Route C: Der Tunnel (The Tunnel — Strictly via Friedrich Weber & Michael Weber)
   const routeC = cloneRoute('the_tunnel');
   const routeCMissed =
-    missed.has('route_the_tunnel') || Boolean(state.storyFlags?.heinrich_rejected);
-  const routeCCompromised =
-    attention >= 38 ||
-    Boolean(state.storyFlags?.authority_visited_home && attention >= 30);
+    missed.has('route_the_tunnel') ||
+    Boolean(state.storyFlags?.tunnel_declined) ||
+    Boolean(state.storyFlags?.tunnel_closed_permanently) ||
+    Boolean(state.storyFlags?.tunnel_window_missed) ||
+    Boolean(state.storyFlags?.friedrich_opportunity_missed);
+  const routeCCompromised = false;
+  const tunnelAccepted = Boolean(state.storyFlags?.tunnel_accepted);
+  const tunnelCompletionDay = Number(state.storyFlags?.tunnel_completion_day ?? 999);
+  const tunnelReadyNow =
+    Boolean(state.storyFlags?.tunnel_final_ready) ||
+    (tunnelAccepted &&
+      Boolean(state.storyFlags?.tunnel_wait_initialized) &&
+      state.dayNumber >= tunnelCompletionDay);
 
   if (isLockedOutcome(routeC.outcome)) {
     routeC.available = true;
   } else if (routeCMissed) {
     routeC.available = false;
-    if (routeC.discovered) routeC.outcome = 'missed';
-    routeC.unavailableReason = {
-      en: 'The Friedrichshain tunnel circle did not admit you after trust broke down.',
-      de: 'Der Friedrichshainer Tunnelkreis hat dich nach Vertrauensverlust nicht aufgenommen.',
-    };
+    if (routeC.discovered || state.storyFlags?.tunnel_reveal1_seen) {
+      routeC.outcome = 'missed';
+    }
+    routeC.unavailableReason = state.storyFlags?.tunnel_window_missed
+      ? {
+          en: 'The tunnel stood ready for one night only, and that night has passed without you.',
+          de: 'Der Tunnel stand nur eine einzige Nacht offen, und diese Nacht ist ohne dich verstrichen.',
+        }
+      : state.storyFlags?.tunnel_declined
+        ? {
+            en: 'You declined Friedrich Weber’s invitation, closing your place in the tunnel group for good.',
+            de: 'Du hast Friedrich Webers Einladung abgelehnt – dein Platz in der Gruppe bleibt dauerhaft verschlossen.',
+          }
+        : {
+            en: 'You never built the close trust with Friedrich Weber needed to learn of the tunnel in time.',
+            de: 'Zwischen dir und Friedrich Weber entstand nicht rechtzeitig das tiefe Vertrauen für ein solches Geheimnis.',
+          };
   } else if (routeCCompromised) {
     routeC.available = false;
-    if (routeC.discovered) routeC.outcome = 'locked_out';
+  } else if (tunnelAccepted && !tunnelReadyNow) {
+    routeC.discovered = true;
+    routeC.trustEstablished = true;
+    routeC.available = false;
     routeC.unavailableReason = {
-      en: 'Heinrich Voss could not endanger his digging crew while police attention remained high.',
-      de: 'Heinrich Voss konnte seine Gruppe nicht gefährden, solange du unter Beobachtung stehst.',
+      en: 'Friedrich’s brother Michael is coordinating work from West Berlin; you must wait through quiet weeks until final confirmation arrives.',
+      de: 'Friedrichs Bruder Michael koordiniert den Bau von West-Berlin aus; erst nach seinem endgültigen Zeichen öffnet sich der Weg.',
     };
+  } else if (tunnelAccepted && tunnelReadyNow) {
+    routeC.discovered = true;
+    routeC.trustEstablished = true;
+    routeC.available = true;
+    routeC.unavailableReason =
+      attention >= 28
+        ? {
+            en: 'Patrol activity near Mitte makes slipping into the cellar far riskier under elevated suspicion.',
+            de: 'Erhöhte Streifenpräsenz in Mitte macht den Gang zum Keller deutlich gefährlicher.',
+          }
+        : undefined;
   } else if (routeC.discovered && !routeC.trustEstablished) {
     routeC.available = false;
     routeC.unavailableReason = {
-      en: 'Requires attending the Friedrichshain gathering and earning Heinrich Voss’s trust.',
-      de: 'Erfordert die Teilnahme am Treffen in Friedrichshain und Heinrich Voss’ Vertrauen.',
+      en: 'Friedrich Weber has only hinted at a possibility; only deep mutual trust and confirmation from his brother in the West can open it.',
+      de: 'Friedrich Weber hat erst vorsichtig etwas angedeutet – erst volles Vertrauen und Nachricht aus dem Westen können diesen Weg öffnen.',
     };
   } else {
-    routeC.available = Boolean(routeC.discovered && routeC.trustEstablished);
+    routeC.available = false;
     routeC.unavailableReason = undefined;
   }
 
-  // Route D: Der Drahtseilakt (The High Wire) — Requires Anna's direct agreement
+  // Route D: Der Drahtseilakt — The Zipline Escape (Driven independently by Anna)
   const routeD = cloneRoute('high_wire');
   const routeDMissed =
     missed.has('route_high_wire') ||
+    Boolean(state.storyFlags?.zipline_closed_permanently) ||
+    Boolean(state.storyFlags?.zipline_rejected_idea) ||
+    Boolean(state.storyFlags?.zipline_opportunity_declined) ||
     Boolean(state.storyFlags?.anna_high_wire_declined);
+  const ziplineReady =
+    Boolean(
+      state.storyFlags?.zipline_final_letter_received &&
+        state.storyFlags?.zipline_opportunity_accepted
+    ) || annaHighWireAgreed;
 
   if (isLockedOutcome(routeD.outcome)) {
     routeD.available = true;
   } else if (routeDMissed) {
     routeD.available = false;
-    if (routeD.discovered) routeD.outcome = 'missed';
+    if (routeD.discovered || state.storyFlags?.zipline_idea_revealed) {
+      routeD.outcome = 'missed';
+    }
     routeD.unavailableReason = {
-      en: 'This fragile rooftop plan could not proceed without mutual agreement.',
-      de: 'Dieses waghalsige Vorhaben kam ohne beiderseitige Zusage nicht zustande.',
+      en: 'You asked Anna not to pursue the rooftop zipline plan, closing that possibility for good.',
+      de: 'Du hast Anna gebeten, den Seilbahn-Plan nicht weiterzuverfolgen – dieser Weg bleibt endgültig geschlossen.',
     };
-  } else if (annaTrust < 75 || annaCloseness < 75) {
-    routeD.available = false;
-    if (routeD.discovered) routeD.outcome = 'locked_out';
-    routeD.unavailableReason = {
-      en: 'Your correspondence and trust with Anna are not close enough to carry this risk together.',
-      de: 'Vertrauen und Nähe zwischen dir und Anna reichen für dieses gemeinsame Risiko nicht aus.',
-    };
-  } else if (!annaHighWireAgreed) {
+  } else if (!ziplineReady) {
     routeD.available = false;
     if (routeD.discovered) {
       routeD.unavailableReason = {
-        en: 'Requires writing directly to Anna through Aunt Hannelore’s relay and receiving her agreement.',
-        de: 'Erfordert einen Brief an Anna über Tante Hannelore und Annas ausdrückliche Zusage.',
+        en: 'Anna is still thinking through feasibility and preparation from West Berlin; only a confirmed final opportunity makes this route viable.',
+        de: 'Anna prüft die Möglichkeiten noch von West-Berlin aus; erst mit ihrem endgültigen Angebot und deiner Zusage steht der Weg offen.',
       };
     }
   } else {
-    routeD.available = Boolean(
-      routeD.discovered && routeD.trustEstablished && annaHighWireAgreed
-    );
+    routeD.available = Boolean(routeD.discovered && ziplineReady);
+    routeD.trustEstablished = Boolean(ziplineReady);
     routeD.unavailableReason = undefined;
   }
 
@@ -653,9 +754,10 @@ function applyBehaviorPatterns(
   patterns: BehaviorPatterns,
   currentAttention: number,
   tags: BehaviorTag[]
-): { patterns: BehaviorPatterns; attention: number } {
+): { patterns: BehaviorPatterns; attention: number; drewSuspicion: boolean } {
   const nextPatterns = { ...patterns };
   let attention = currentAttention;
+  let drewSuspicion = false;
 
   for (const tag of tags) {
     nextPatterns[tag] += 1;
@@ -663,32 +765,39 @@ function applyBehaviorPatterns(
 
     switch (tag) {
       case 'workAbsences':
-        if (count === 1) attention += 1;
+        drewSuspicion = true;
+        if (count === 1) attention += 2;
         else if (count === 2) attention += 6;
         else attention += 10;
         break;
       case 'borderInquiries':
+        drewSuspicion = true;
         if (count === 1) attention += 2;
         else attention += 8;
         break;
       case 'lateCurfewCount':
+        drewSuspicion = true;
         if (count === 1) attention += 2;
         else attention += 7;
         break;
       case 'suspiciousContacts':
+        drewSuspicion = true;
         if (count === 1) attention += 2;
         else attention += 7;
         break;
       case 'unusualMailCount':
+        drewSuspicion = true;
         if (count === 1) attention += 3;
         else attention += 9;
         break;
       case 'neighborConcerns':
+        drewSuspicion = true;
         if (count === 1) attention += 2;
         else attention += 6;
         break;
       case 'compliantDays':
-        attention = Math.max(2, attention - 2);
+        // Steady ordinary routines do NOT rapidly drop Heat on their own;
+        // Heat only settles very slowly across multi-day quiet streaks.
         break;
     }
   }
@@ -702,13 +811,14 @@ function applyBehaviorPatterns(
     nextPatterns.neighborConcerns >= 2,
   ].filter(Boolean).length;
 
-  if (activePatternCount >= 2 && tags.some((t) => t !== 'compliantDays')) {
+  if (activePatternCount >= 2 && drewSuspicion) {
     attention += 3;
   }
 
   return {
     patterns: nextPatterns,
-    attention: Math.max(0, Math.min(100, attention)),
+    attention: Math.max(0, Math.min(MAX_HEAT, attention)),
+    drewSuspicion,
   };
 }
 
@@ -743,9 +853,15 @@ function processMorningDeliveries(state: GameState): GameState {
 
   for (const delivery of due) {
     if (!existingLetters.has(delivery.letterId) && LETTER_TEMPLATES[delivery.letterId]) {
+      const tpl = LETTER_TEMPLATES[delivery.letterId];
+      const writtenDate =
+        tpl.writtenDate ?? addDaysToIsoDate(next.currentDate, -2);
       next.letters.unshift({
-        ...LETTER_TEMPLATES[delivery.letterId],
+        ...tpl,
         date: next.currentDate,
+        writtenDate,
+        receivedDate: next.currentDate,
+        read: false,
       });
       existingLetters.add(delivery.letterId);
       next.storyFlags[`new_letter_${delivery.letterId}`] = true;
@@ -817,6 +933,16 @@ function processMorningDeliveries(state: GameState): GameState {
             ),
           },
         };
+      } else if (delivery.letterId === 'anna_tunnel_michael_reply') {
+        pushFact({
+          en: 'Reacted to news of Friedrich and Michael’s tunnel with trembling hope alongside deep fear of dark earth and border guards.',
+          de: 'Reagierte auf die Nachricht über Friedrichs und Michaels Tunnel zugleich mit Hoffnung und ehrlicher Angst vor der Gefahr unter der Erde.',
+        });
+      } else if (delivery.letterId === 'anna_tunnel_waiting_reply') {
+        pushFact({
+          en: 'Reminded you during the long tunnel wait of your quiet patience together before August, promising to keep faith through silent weeks.',
+          de: 'Erinnerte während der langen Wartezeit am Tunnel an eure gemeinsame Geduld vor dem August.',
+        });
       }
 
       next.annaProfile = {
@@ -857,11 +983,18 @@ function advanceSingleMorning(state: GameState): GameState {
       wrote_letter_today: false,
     },
   };
-  return processMorningDeliveries(stepped);
+  const decayed = applySlowHeatDecayOnDayAdvance(stepped, 1);
+  return syncHeatThresholdJournal(processMorningDeliveries(decayed));
 }
 
 function shouldPauseMultiDayAdvance(state: GameState): boolean {
   if (state.storyFlags.unread_mail_arrived) return true;
+  if (
+    state.dayNumber >= 3 &&
+    !state.triggeredEventIds.includes('ev_schumann_radio_broadcast')
+  ) {
+    return true;
+  }
   if (state.dayNumber >= 6 && !state.triggeredEventIds.includes('ev_sept1_rent_due')) {
     return true;
   }
@@ -884,8 +1017,159 @@ function shouldPauseMultiDayAdvance(state: GameState): boolean {
     return true;
   }
   if (
+    state.dayNumber >= 42 &&
+    state.storyFlags?.klaus_wants_escape &&
+    !state.storyFlags?.klaus_stage5_resolved &&
+    !state.triggeredEventIds.includes('ev_oct_klaus_decision')
+  ) {
+    return true;
+  }
+  if (
     state.dayNumber >= 50 &&
     !state.triggeredEventIds.includes('ev_oct_anna_letter')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 8 &&
+    !state.storyFlags?.zipline_hint_received &&
+    !state.triggeredEventIds.includes('ev_zipline_letter_1')
+  ) {
+    return true;
+  }
+  const lastZipDay = Number(state.storyFlags?.zipline_last_letter_day ?? 0);
+  if (
+    state.dayNumber >= 15 &&
+    state.storyFlags?.zipline_hint_received &&
+    !state.storyFlags?.zipline_idea_revealed &&
+    state.dayNumber - lastZipDay >= 6 &&
+    !state.triggeredEventIds.includes('ev_zipline_letter_2')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 19 &&
+    state.storyFlags?.zipline_rejected_idea &&
+    state.storyFlags?.zipline_closed_permanently &&
+    !state.storyFlags?.zipline_rejection_acknowledged &&
+    state.dayNumber - lastZipDay >= 4 &&
+    !state.triggeredEventIds.includes('ev_zipline_rejected_reply')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 21 &&
+    state.storyFlags?.zipline_concern_expressed &&
+    !state.storyFlags?.zipline_concern_revisit_done &&
+    !state.storyFlags?.zipline_closed_permanently &&
+    state.dayNumber - lastZipDay >= 5 &&
+    !state.triggeredEventIds.includes('ev_zipline_concern_followup')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 27 &&
+    state.storyFlags?.zipline_developing &&
+    !state.storyFlags?.zipline_plan_concrete &&
+    !state.storyFlags?.zipline_closed_permanently &&
+    state.dayNumber - lastZipDay >= 5 &&
+    !state.triggeredEventIds.includes('ev_zipline_letter_3')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 35 &&
+    state.storyFlags?.zipline_plan_concrete &&
+    !state.storyFlags?.zipline_progress_received &&
+    !state.storyFlags?.zipline_closed_permanently &&
+    state.dayNumber - lastZipDay >= 6 &&
+    !state.triggeredEventIds.includes('ev_zipline_letter_4')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 43 &&
+    state.storyFlags?.zipline_progress_received &&
+    !state.storyFlags?.zipline_doubts_received &&
+    !state.storyFlags?.zipline_closed_permanently &&
+    state.dayNumber - lastZipDay >= 6 &&
+    !state.triggeredEventIds.includes('ev_zipline_letter_5')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 53 &&
+    state.storyFlags?.zipline_doubts_received &&
+    !state.storyFlags?.zipline_opportunity_proposed &&
+    !state.storyFlags?.zipline_closed_permanently &&
+    state.dayNumber - lastZipDay >= 6 &&
+    !state.triggeredEventIds.includes('ev_zipline_letter_6')
+  ) {
+    return true;
+  }
+  if (
+    state.dayNumber >= 58 &&
+    state.storyFlags?.zipline_opportunity_accepted &&
+    !state.storyFlags?.zipline_final_letter_received &&
+    !state.storyFlags?.zipline_closed_permanently &&
+    state.dayNumber - lastZipDay >= 4 &&
+    !state.triggeredEventIds.includes('ev_zipline_letter_7')
+  ) {
+    return true;
+  }
+  const tunnelStatus = getTunnelWaitStatus(state);
+  if (
+    tunnelStatus === 'ready_final_night' &&
+    !state.triggeredEventIds.includes('ev_tunnel_ready_window')
+  ) {
+    return true;
+  }
+  if (
+    tunnelStatus === 'update1_due' &&
+    !state.triggeredEventIds.includes('ev_tunnel_update_1')
+  ) {
+    return true;
+  }
+  if (
+    tunnelStatus === 'update2_due' &&
+    !state.triggeredEventIds.includes('ev_tunnel_update_2')
+  ) {
+    return true;
+  }
+  if (
+    tunnelStatus === 'delay_due' &&
+    !state.triggeredEventIds.includes('ev_tunnel_update_3')
+  ) {
+    return true;
+  }
+  const carStatus = getCarSmugglingWaitStatus(state);
+  if (
+    carStatus === 'opportunity_ready' &&
+    !state.triggeredEventIds.includes('ev_thomas_opportunity_ready')
+  ) {
+    return true;
+  }
+  if (
+    carStatus === 'financial_reveal_due' &&
+    !state.triggeredEventIds.includes('ev_thomas_financial_reveal')
+  ) {
+    return true;
+  }
+  if (
+    carStatus === 'comm1_due' &&
+    !state.triggeredEventIds.includes('ev_car_comm_1')
+  ) {
+    return true;
+  }
+  if (
+    carStatus === 'comm2_due' &&
+    !state.triggeredEventIds.includes('ev_car_comm_2')
+  ) {
+    return true;
+  }
+  if (
+    carStatus === 'comm3_due' &&
+    !state.triggeredEventIds.includes('ev_car_comm_3')
   ) {
     return true;
   }
@@ -1058,17 +1342,129 @@ export function applyEffects(
     );
     next.behaviorPatterns = updated.patterns;
     next.officialAttention = updated.attention;
+    if (updated.drewSuspicion) {
+      next.quietOrdinaryDays = 0;
+      next.storyFlags.suspicious_action_today = true;
+    }
   }
 
   if (effects.officialAttentionDelta !== undefined) {
     next.officialAttention = Math.max(
       0,
-      Math.min(100, next.officialAttention + effects.officialAttentionDelta)
+      Math.min(MAX_HEAT, next.officialAttention + effects.officialAttentionDelta)
     );
+    if (effects.officialAttentionDelta > 0) {
+      next.quietOrdinaryDays = 0;
+      next.storyFlags.suspicious_action_today = true;
+    }
   }
 
   if (effects.setFlags) {
     next.storyFlags = { ...next.storyFlags, ...effects.setFlags };
+  }
+
+  if (effects.recordCurrentDayFlags) {
+    for (const flagName of effects.recordCurrentDayFlags) {
+      next.storyFlags[flagName] = next.dayNumber;
+    }
+  }
+
+  if (effects.incrementFlagCounters) {
+    for (const flagName of effects.incrementFlagCounters) {
+      const currentVal = Number(next.storyFlags[flagName] ?? 0);
+      next.storyFlags[flagName] = currentVal + 1;
+    }
+  }
+
+  if (effects.initTunnelWait && !next.storyFlags.tunnel_wait_initialized) {
+    // Roll random 14–28 day duration once and persist it in storyFlags so save/load never rerolls.
+    const duration = 14 + Math.floor(Math.random() * 15);
+    const startDay = next.dayNumber;
+    const completionDay = startDay + duration;
+    // Irregular update cadence: first two close together, followed by a quiet stretch and temporary delay.
+    const update1Day = startDay + Math.max(2, Math.floor(duration * 0.16));
+    const update2Day = Math.max(
+      update1Day + 2,
+      startDay + Math.max(4, Math.floor(duration * 0.28))
+    );
+    const update3Day = Math.max(
+      update2Day + 5,
+      completionDay - Math.max(3, Math.floor(duration * 0.2))
+    );
+
+    next.storyFlags.tunnel_wait_initialized = true;
+    next.storyFlags.tunnel_wait_duration_days = duration;
+    next.storyFlags.tunnel_wait_start_day = startDay;
+    next.storyFlags.tunnel_completion_day = completionDay;
+    next.storyFlags.tunnel_update1_day = update1Day;
+    next.storyFlags.tunnel_update2_day = update2Day;
+    next.storyFlags.tunnel_update3_day = update3Day;
+  }
+
+  if (
+    effects.initCarSmugglingWait &&
+    !next.storyFlags.car_wait_initialized
+  ) {
+    // Variable 11–23 day duration rolled once and persisted so save/load never rerolls.
+    const duration = 11 + Math.floor(Math.random() * 13);
+    const startDay = next.dayNumber;
+    const opportunityDay = startDay + duration;
+
+    // Shuffle all 3 communication methods (direct, klaus_relay, intermediary) so all 3 appear across irregular updates.
+    const methods = ['intermediary', 'klaus_relay', 'direct'];
+    for (let i = methods.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [methods[i], methods[j]] = [methods[j], methods[i]];
+    }
+
+    const comm1Day = startDay + 2 + Math.floor(Math.random() * 2);
+    const comm2Day = comm1Day + 2 + Math.floor(Math.random() * 3);
+    const revealDay = Math.min(
+      opportunityDay - 3,
+      Math.max(comm2Day + 2, startDay + Math.floor(duration * 0.62))
+    );
+    const comm3Day = Math.min(
+      opportunityDay - 1,
+      revealDay + 1 + Math.floor(Math.random() * 2)
+    );
+
+    next.storyFlags.car_wait_initialized = true;
+    next.storyFlags.car_smuggling_waiting = true;
+    next.storyFlags.car_wait_start_day = startDay;
+    next.storyFlags.car_wait_duration_days = duration;
+    next.storyFlags.car_opportunity_day = opportunityDay;
+    next.storyFlags.car_comm_1_day = comm1Day;
+    next.storyFlags.car_comm_1_method = methods[0];
+    next.storyFlags.car_comm_2_day = comm2Day;
+    next.storyFlags.car_comm_2_method = methods[1];
+    next.storyFlags.car_financial_reveal_day = revealDay;
+    next.storyFlags.car_comm_3_day = comm3Day;
+    next.storyFlags.car_comm_3_method = methods[2];
+    next.storyFlags.thomas_hostility = Boolean(next.storyFlags.thomas_hostility);
+    next.storyFlags.thomas_betrayal_eligible = Boolean(
+      next.storyFlags.thomas_betrayal_eligible
+    );
+    next.storyFlags.thomas_betrayal_occurred = false;
+  }
+
+  if (effects.resolveThomasBetrayalRoll) {
+    // Strict rule: Thomas can NEVER deliberately betray unless protagonist confronted him (thomas_hostility === true).
+    if (
+      next.storyFlags.thomas_hostility === true &&
+      next.storyFlags.thomas_betrayal_eligible === true
+    ) {
+      if (next.storyFlags.thomas_betrayal_rolled !== true) {
+        const heat = getGlobalHiddenHeat(next);
+        const betrayalProbability = heat >= 20 ? 0.55 : 0.35;
+        next.storyFlags.thomas_betrayal_occurred =
+          Math.random() < betrayalProbability;
+        next.storyFlags.thomas_betrayal_rolled = true;
+      }
+    } else {
+      next.storyFlags.thomas_betrayal_eligible = false;
+      next.storyFlags.thomas_betrayal_occurred = false;
+      next.storyFlags.thomas_betrayal_rolled = true;
+    }
   }
 
   if (effects.addInventory) {
@@ -1123,24 +1519,28 @@ export function applyEffects(
   }
 
   if (effects.updateCharacterState) {
-    const { characterId, trustDelta, addSharedInfo, setFlags } =
-      effects.updateCharacterState;
-    next.knownCharacters = next.knownCharacters.map((char) => {
-      if (char.id !== characterId) return char;
-      const mergedShared = Array.from(
-        new Set([...(char.sharedInfo ?? []), ...(addSharedInfo ?? [])])
-      );
-      return {
-        ...char,
-        trust:
-          trustDelta !== undefined
-            ? Math.max(-100, Math.min(100, char.trust + trustDelta))
-            : char.trust,
-        sharedInfo: mergedShared,
-        flags: setFlags ? { ...char.flags, ...setFlags } : char.flags,
-        lastInteractionDay: next.dayNumber,
-      };
-    });
+    const updates = Array.isArray(effects.updateCharacterState)
+      ? effects.updateCharacterState
+      : [effects.updateCharacterState];
+    for (const update of updates) {
+      const { characterId, trustDelta, addSharedInfo, setFlags } = update;
+      next.knownCharacters = next.knownCharacters.map((char) => {
+        if (char.id !== characterId) return char;
+        const mergedShared = Array.from(
+          new Set([...(char.sharedInfo ?? []), ...(addSharedInfo ?? [])])
+        );
+        return {
+          ...char,
+          trust:
+            trustDelta !== undefined
+              ? Math.max(-100, Math.min(100, char.trust + trustDelta))
+              : char.trust,
+          sharedInfo: mergedShared,
+          flags: setFlags ? { ...char.flags, ...setFlags } : char.flags,
+          lastInteractionDay: next.dayNumber,
+        };
+      });
+    }
   }
 
   if (effects.addJournalEntries) {
@@ -1163,18 +1563,28 @@ export function applyEffects(
       const template = LETTER_TEMPLATES[id];
       if (!template) continue;
       if (!existingIds.has(id)) {
+        const isOutgoing = template.direction === 'outgoing';
+        const writtenDate = isOutgoing
+          ? next.currentDate
+          : template.writtenDate ?? addDaysToIsoDate(next.currentDate, -2);
+        const receivedDate = next.currentDate;
         next.letters.unshift({
           ...template,
           date:
-            template.direction === 'outgoing' ? next.currentDate : template.date,
+            isOutgoing || id.startsWith('anna_zipline_')
+              ? next.currentDate
+              : template.date,
+          writtenDate,
+          receivedDate,
         });
         existingIds.add(id);
-        if (template.direction === 'outgoing') {
+        if (isOutgoing) {
           next.annaProfile.lettersSentCount += 1;
           next.annaProfile.lastPlayerLetterDay = next.dayNumber;
         } else {
           next.annaProfile.lettersReceivedCount += 1;
           next.annaProfile.lastAnnaLetterDay = next.dayNumber;
+          next.storyFlags.unread_mail_arrived = true;
         }
       } else if (id === 'player_postcard_reassure') {
         const repeatId = `${id}_day${next.dayNumber}_${next.letters.length}`;
@@ -1182,6 +1592,8 @@ export function applyEffects(
           ...template,
           id: repeatId,
           date: next.currentDate,
+          writtenDate: next.currentDate,
+          receivedDate: next.currentDate,
         });
         next.annaProfile.lettersSentCount += 1;
         next.annaProfile.lastPlayerLetterDay = next.dayNumber;
@@ -1349,6 +1761,12 @@ export function applyEffects(
     next.campaignStage = effects.setCampaignStage;
   }
 
+  if (effects.clearCampaign) {
+    next.activeCampaign = null;
+    next.campaignStage = null;
+    next.currentEscapeRoute = null;
+  }
+
   if (effects.triggerEnding) {
     const ending = ENDINGS[effects.triggerEnding];
     if (ending) {
@@ -1387,6 +1805,7 @@ export function applyEffects(
     }
   }
 
+  next = syncHeatThresholdJournal(next);
   next.routes = evaluateRouteAvailability(next);
   return next;
 }

@@ -1,0 +1,66 @@
+{
+  "tierObservations": {
+    "moderate": [
+      {
+        "en": "Downstairs by the letterboxes, Herr Böttcher watches the courtyard gate a moment longer than usual before rattling his keys.",
+        "de": "Unten an den Briefkästen beobachtet Herr Böttcher das Hoftor einen Moment länger als sonst, bevor er mit seinem Schlüsselbund rasselt."
+      },
+      {
+        "en": "At the tram stop on Schönhauser Allee, two Volkspolizei patrolmen check identity booklets twice as slowly as last week.",
+        "de": "An der Straßenbahnhaltestelle auf der Schönhauser Allee prüfen zwei Volkspolizisten die Personalausweise doppelt so gründlich wie vorige Woche."
+      }
+    ],
+    "high": [
+      {
+        "en": "Conversations along the depot workbench drop abruptly whenever you step up for copper wire; even Dieter avoids lingering in the open yard.",
+        "de": "An der Werkbank im Depot verstummen Gespräche plötzlich, wenn du herantrittst; selbst Dieter meidet längeres Stehen im offenen Hof."
+      },
+      {
+        "en": "Passing the corner postbox, you notice two uniformed men standing across the street noting bicycle license numbers and doorway comings and goings.",
+        "de": "Auf dem Weg zum Briefkasten siehst du drüben zwei Uniformierte stehen, die still den Eingang und das Kommen und Gehen im Haus beobachten."
+      }
+    ],
+    "very_high": [
+      {
+        "en": "Every ordinary errand feels watched: Frau Lindner whispers from half-shut hinges instead of the landing, and plainclothes men wait near the S-Bahn stairs at dusk.",
+        "de": "Jeder alltägliche Gang fühlt sich beobachtet an: Frau Lindner flüstert nur noch durch den Türspalt, und in der Dämmerung stehen Zivilstreifen an den S-Bahn-Treppen."
+      },
+      {
+        "en": "Foreman Krause checks your timecard with tight, clipped silence. Whatever file sits in someone’s drawer at the precinct, people around you already sense the cold air.",
+        "de": "Meister Krause prüft deine Stempelkarte mit eisiger Wortkargheit. Was auch immer auf dem Revier in einer Akte steht – die Menschen um dich spüren längst die wachsende Gefahr."
+      }
+    ]
+  },
+  "journalEntries": {
+    "heat_notice_moderate": {
+      "title": {
+        "en": "Quiet Scrutiny Around Dunckerstraße",
+        "de": "Spürbare Aufmerksamkeit rund um die Dunckerstraße"
+      },
+      "body": {
+        "en": "Personal observation: Small irregularities have not gone completely unnoticed. House warden Böttcher checks the corridor more often, and neighbors seem slightly more guarded around doorways.",
+        "de": "Persönliche Beobachtung: Kleinere Auffälligkeiten sind nicht unbemerkt geblieben. Hausbuchführer Böttcher zeigt sich häufiger im Flur, und Nachbarn wirken an den Türen zurückhaltender."
+      }
+    },
+    "heat_notice_high": {
+      "title": {
+        "en": "Growing Official Attention",
+        "de": "Wachsende behördliche Aufmerksamkeit"
+      },
+      "body": {
+        "en": "Personal observation: People who know you well—Dieter at the depot, Frau Lindner downstairs—keep their voices lower lately. Leaving ordinary routine behind has drawn unwelcome eyes to your name.",
+        "de": "Persönliche Beobachtung: Vertraute Menschen – Dieter im Werk, Frau Lindner unten im Haus – sprechen in deiner Nähe merklich leiser. Zu viele Auffälligkeiten haben unerwünschte Blicke auf dich gezogen."
+      }
+    },
+    "heat_notice_very_high": {
+      "title": {
+        "en": "Heavy Pressure Over Every Movement",
+        "de": "Starker Druck auf jedem Schritt"
+      },
+      "body": {
+        "en": "Personal observation: Patrol checks linger near your street corner, and colleagues avoid standing near you outside the workshop doors. Any attempt to cross the sector border now carries grave danger.",
+        "de": "Persönliche Beobachtung: Streifen verweilen auffällig oft an deiner Straßenecke, und Kollegen meiden unnötige Gespräche außerhalb der Halle. Jeder Fluchtversuch trägt nun äußerste Gefahr."
+      }
+    }
+  }
+}

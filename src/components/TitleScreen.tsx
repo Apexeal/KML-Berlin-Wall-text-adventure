@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Upload, Volume2, VolumeX } from 'lucide-react';
 import { UI_STRINGS } from '../data/registries';
+import { parseAndValidateSaveImport } from '../engine/saveManager';
 import {
   formatDisplayDate,
   formatDisplayTime,
+  formatShortDate,
   getLocationName,
   localize,
 } from '../engine/storyEngine';
@@ -20,6 +22,7 @@ interface TitleScreenProps {
   onContinueAutosave: () => void;
   onLoadSlot: (slotId: string) => void;
   onStartPrototype: () => void;
+  onImportSave?: (state: GameState) => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -33,14 +36,57 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onContinueAutosave,
   onLoadSlot,
   onStartPrototype,
+  onImportSave,
 }) => {
   const [nameInput, setNameInput] = useState('Jakob');
   const [showLoadList, setShowLoadList] = useState(false);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    state: GameState;
+    playerName: string;
+    currentDate: string;
+    dayNumber: number;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const populatedSlots = saveSlots.filter(
     (s): s is SaveSlotMetadata => s !== null
   );
+
+  const hasSavedProgress = Boolean(autosave) || populatedSlots.length > 0;
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setImportError(null);
+    try {
+      const text = await file.text();
+      const result = parseAndValidateSaveImport(text);
+      if (result.ok === false) {
+        setImportError(localize(result.error, language));
+        return;
+      }
+      if (hasSavedProgress) {
+        setPendingImport({
+          state: result.state,
+          playerName: result.metadata.playerName,
+          currentDate: result.metadata.currentDate,
+          dayNumber: result.metadata.dayNumber,
+        });
+      } else if (onImportSave) {
+        onImportSave(result.state);
+      }
+    } catch {
+      setImportError(
+        language === 'de'
+          ? 'Die ausgewählte Datei konnte nicht gelesen werden.'
+          : 'Unable to read the selected save file.'
+      );
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -219,7 +265,72 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   : `Saved Slots (${populatedSlots.length})`}
               </button>
             )}
+
+            {onImportSave && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImportFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#3D484C]/55 text-[#34332E] text-sm hover:bg-[#A69A7C]/25 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#873F3B]" />
+                  <span>
+                    {language === 'de' ? 'Spielstand laden (.json)' : 'Import Save (.json)'}
+                  </span>
+                </button>
+              </>
+            )}
           </div>
+
+          {importError && (
+            <div className="p-3 bg-[#F3EAE5] border border-[#873F3B] text-xs text-[#873F3B]">
+              {importError}
+            </div>
+          )}
+
+          {pendingImport && onImportSave && (
+            <div className="p-4 bg-[#A69A7C]/25 border border-[#873F3B] space-y-2.5">
+              <p className="font-bold text-sm text-[#34332E]">
+                {language === 'de'
+                  ? 'Vorhandenen Spielstand durch Import überschreiben?'
+                  : 'Overwrite existing progress with imported save?'}
+              </p>
+              <p className="text-xs leading-relaxed text-[#34332E]/90">
+                {language === 'de'
+                  ? `Datei enthält: ${pendingImport.playerName} · ${formatShortDate(pendingImport.currentDate, language)} · Tag ${pendingImport.dayNumber}. Der automatische Speicherstand wird dadurch ersetzt.`
+                  : `Selected file: ${pendingImport.playerName} · ${formatShortDate(pendingImport.currentDate, language)} · Day ${pendingImport.dayNumber}. Importing will overwrite your current autosave.`}
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const imported = pendingImport.state;
+                    setPendingImport(null);
+                    onImportSave(imported);
+                  }}
+                  className="px-4 py-2 text-xs font-medium bg-[#873F3B] text-[#D5D0C2] hover:opacity-90 cursor-pointer"
+                >
+                  {language === 'de'
+                    ? 'Überschreiben & fortsetzen'
+                    : 'Overwrite & Load Save'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingImport(null)}
+                  className="px-3 py-2 text-xs border border-[#3D484C] text-[#34332E] hover:bg-[#A69A7C]/25 cursor-pointer"
+                >
+                  {localize(UI_STRINGS.saves.cancel, language)}
+                </button>
+              </div>
+            </div>
+          )}
 
           {confirmOverwrite && autosave && (
             <div className="p-4 bg-[#A69A7C]/25 border border-[#873F3B] space-y-2.5">

@@ -198,17 +198,21 @@ export interface Letter {
   sender: LocalizedText;
   recipient: LocalizedText;
   date: string;
+  writtenDate?: string;
+  receivedDate?: string;
   postmark: LocalizedText;
   subject: LocalizedText;
   body: LocalizedText;
   direction: 'incoming' | 'outgoing';
   read: boolean;
   topic?: string;
+  heatRiskTriggered?: boolean;
 }
 
 export interface ScheduledLetterDelivery {
   letterId: string;
   deliverOnDay: number;
+  deliverPeriod?: TimePeriod;
   journalId?: string;
 }
 
@@ -244,7 +248,9 @@ export interface GameState {
   relationshipWithAnna: number; // hidden 0 to 100
   annaProfile: AnnaProfile;
   unlockedMemories: Memory[];
-  officialAttention: number; // hidden 0 to 100
+  officialAttention: number; // hidden 0 to 100 (global Heat)
+  heatLastDecayDay?: number;
+  quietOrdinaryDays?: number;
   behaviorPatterns: BehaviorPatterns;
   escapePreparation: number; // 0 to 100
   currentEscapeRoute: string | null;
@@ -339,6 +345,11 @@ export interface StoryEffect {
   behaviorTags?: BehaviorTag[];
   officialAttentionDelta?: number;
   setFlags?: Record<string, boolean | string | number>;
+  recordCurrentDayFlags?: string[];
+  incrementFlagCounters?: string[];
+  initTunnelWait?: boolean;
+  initCarSmugglingWait?: boolean;
+  resolveThomasBetrayalRoll?: boolean;
   addInventory?: string[];
   removeInventory?: string[];
   unlockCharacters?: string[];
@@ -347,12 +358,19 @@ export interface StoryEffect {
     note: LocalizedText;
     trustDelta?: number;
   };
-  updateCharacterState?: {
-    characterId: string;
-    trustDelta?: number;
-    addSharedInfo?: string[];
-    setFlags?: Record<string, boolean | string | number>;
-  };
+  updateCharacterState?:
+    | {
+        characterId: string;
+        trustDelta?: number;
+        addSharedInfo?: string[];
+        setFlags?: Record<string, boolean | string | number>;
+      }
+    | Array<{
+        characterId: string;
+        trustDelta?: number;
+        addSharedInfo?: string[];
+        setFlags?: Record<string, boolean | string | number>;
+      }>;
   addJournalEntries?: string[];
   unlockLetters?: string[];
   scheduleLetter?: {
@@ -372,6 +390,7 @@ export interface StoryEffect {
   setLocation?: string;
   setCampaign?: { routeId: EscapeRouteId; stage: string };
   setCampaignStage?: string;
+  clearCampaign?: boolean;
   triggerEnding?: EndingId;
 }
 
@@ -400,10 +419,13 @@ export type EventContext =
   | 'wake'
   | 'work'
   | 'pub'
+  | 'cafe'
   | 'home'
   | 'visit_dieter'
   | 'visit_sabine'
   | 'visit_lindner'
+  | 'visit_friedrich'
+  | 'visit_klaus_mechanic'
   | 'gathering'
   | 'errands';
 

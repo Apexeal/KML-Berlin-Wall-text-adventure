@@ -1,4 +1,5 @@
 import { EndingId, GameState, TextSpeed } from '../types/game';
+import { resolvePublicAssetPath } from './assetPath';
 
 export type MusicMood =
   | 'title'
@@ -9,18 +10,29 @@ export type MusicMood =
   | 'caught';
 
 export const MUSIC_TRACKS: Record<MusicMood, string> = {
-  title:
-    '/assets/aistudio/echoes_of_lumen-piano-soft-sad-promise-melody-589288_e08d3c05.mp3',
-  daily: '/assets/aistudio/leberch-lovely-piano-252204_88e674b8.mp3',
-  somber: '/assets/aistudio/echoes_of_lumen-sad-piano-591198_d94595ee.mp3',
-  tension:
-    '/assets/aistudio/leberch-inspirational-piano-adventure-248034_87b2a1b6.mp3',
-  reunion: '/assets/aistudio/leberch-lovely-piano-252204_88e674b8.mp3',
-  caught: '/assets/aistudio/echoes_of_lumen-sad-piano-591198_d94595ee.mp3',
+  title: resolvePublicAssetPath(
+    'assets/aistudio/echoes_of_lumen-piano-soft-sad-promise-melody-589288_e08d3c05.mp3'
+  ),
+  daily: resolvePublicAssetPath(
+    'assets/aistudio/leberch-lovely-piano-252204_88e674b8.mp3'
+  ),
+  somber: resolvePublicAssetPath(
+    'assets/aistudio/echoes_of_lumen-sad-piano-591198_d94595ee.mp3'
+  ),
+  tension: resolvePublicAssetPath(
+    'assets/aistudio/leberch-inspirational-piano-adventure-248034_87b2a1b6.mp3'
+  ),
+  reunion: resolvePublicAssetPath(
+    'assets/aistudio/leberch-lovely-piano-252204_88e674b8.mp3'
+  ),
+  caught: resolvePublicAssetPath(
+    'assets/aistudio/echoes_of_lumen-sad-piano-591198_d94595ee.mp3'
+  ),
 };
 
-export const TYPEWRITER_SFX_SRC =
-  '/assets/aistudio/kave_msri-typewriter-sound-effect-312919_c95f20ff.mp3';
+export const TYPEWRITER_SFX_SRC = resolvePublicAssetPath(
+  'assets/aistudio/kave_msri-typewriter-sound-effect-312919_c95f20ff.mp3'
+);
 
 export function resolveMusicMood(options: {
   inGame: boolean;

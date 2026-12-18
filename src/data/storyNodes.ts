@@ -1,4 +1,6 @@
 import { CAMPAIGN_NODES } from './campaigns';
+import { TUNNEL_NODES } from './tunnelNodes';
+import { CAR_SMUGGLING_NODES } from './carSmugglingNodes';
 import { STORY_EVENTS } from './storyEvents';
 import { selectStoryEvent } from '../engine/eventSystem';
 import { formatShortDate, isWeekday } from '../engine/storyEngine';
@@ -624,8 +626,19 @@ export const STORY_NODES: Record<string, StoryNode> = {
         condition: {
           timePeriods: ['morning'],
           minDay: 2,
-          maxDay: 61,
           notActivityToday: 'morning_main',
+          custom: (s) =>
+            s.dayNumber <= 61 ||
+            Boolean(
+              s.storyFlags?.tunnel_accepted &&
+                !s.storyFlags?.tunnel_ready_resolved &&
+                !s.storyFlags?.tunnel_window_missed
+            ) ||
+            Boolean(
+              s.storyFlags?.car_smuggling_waiting &&
+                !s.storyFlags?.car_opportunity_resolved &&
+                !s.storyFlags?.car_smuggling_abandoned
+            ),
         },
         nextNodeId: (s) =>
           selectStoryEvent('wake', s, STORY_EVENTS, 'daily_hub').targetNodeId,
@@ -668,8 +681,8 @@ export const STORY_NODES: Record<string, StoryNode> = {
           de: 'Freunde oder Nachbarn besuchen',
         },
         hint: {
-          en: 'Consumes 1 period · Dieter, Sabine, or Frau Lindner',
-          de: 'Verbraucht 1 Tageszeit · Dieter, Sabine oder Frau Lindner',
+          en: 'Consumes 1 period · Dieter, Klaus, Sabine, or Frau Lindner',
+          de: 'Verbraucht 1 Tageszeit · Dieter, Klaus, Sabine oder Frau Lindner',
         },
         condition: {
           timePeriods: ['afternoon', 'evening'],
@@ -993,6 +1006,32 @@ export const STORY_NODES: Record<string, StoryNode> = {
         effects: {
           recordActivity: 'prep_tomorrow',
           setFlags: { prepared_tomorrow: true },
+        },
+      },
+      {
+        id: 'home_post_abandon_patience',
+        text: {
+          en: 'Accept that you turned back from the wire and commit to enduring the separation (Die Geduld)',
+          de: 'Annehmen, dass du vom Draht umgekehrt bist, und dich für Die Geduld entscheiden',
+        },
+        hint: {
+          en: 'Optional path · Closes escape attempts and begins Campaign E (Patience)',
+          de: 'Optionaler Weg · Beendet Fluchtversuche und beginnt Kampagne E (Die Geduld)',
+        },
+        condition: {
+          custom: (s) =>
+            Boolean(
+              s.turningPointReached &&
+                s.storyFlags?.chose_abandon_attempt &&
+                !s.activeCampaign &&
+                !s.endingCompleted
+            ),
+        },
+        nextNodeId: 'camp_e_intro',
+        effects: {
+          setEscapeRoute: 'patience',
+          updateRoute: { routeId: 'patience', discovered: true, outcome: 'selected' },
+          addJournalEntries: ['route_e_patience_chosen'],
         },
       },
       {
@@ -1399,6 +1438,27 @@ export const STORY_NODES: Record<string, StoryNode> = {
         },
       },
       {
+        id: 'visit_klaus_cafe_choice',
+        text: {
+          en: 'Meet Klaus Richter at Café am Senefelderplatz',
+          de: 'Klaus Richter im Café am Senefelderplatz treffen',
+        },
+        hint: {
+          en: 'Consumes 1 period · Local café near Schönhauser Allee',
+          de: 'Verbraucht 1 Tageszeit · Kleines Café nahe der Schönhauser Allee',
+        },
+        condition: {
+          hasFlags: { klaus_cafe_invited: true },
+          notActivityToday: 'visit_klaus_cafe',
+        },
+        nextNodeId: (s) =>
+          selectStoryEvent('cafe', s, STORY_EVENTS, 'cafe_klaus_ordinary').targetNodeId,
+        effects: {
+          setLocation: 'local_cafe',
+          recordActivity: 'visit_klaus_cafe',
+        },
+      },
+      {
         id: 'visit_hannelore_choice',
         text: {
           en: 'Travel to the Köpenick parish courtyard to meet Aunt Hannelore',
@@ -1417,6 +1477,53 @@ export const STORY_NODES: Record<string, StoryNode> = {
         effects: {
           setLocation: 'parish_hall',
           recordActivity: 'visit_hannelore',
+        },
+      },
+      {
+        id: 'visit_friedrich_choice',
+        text: {
+          en: 'Look for Friedrich Weber (Gleimviertel / quiet side-street walk)',
+          de: 'Friedrich Weber aufsuchen (Gleimviertel / ruhiger Spaziergang)',
+        },
+        hint: {
+          en: 'Consumes 1 period · Works daytime shifts; often home with family at dusk',
+          de: 'Verbraucht 1 Tageszeit · Arbeitet tagsüber; abends oft bei der Familie',
+        },
+        condition: {
+          hasFlags: { met_friedrich: true },
+          notFlags: ['tunnel_window_missed', 'tunnel_closed_permanently'],
+          notActivityToday: 'visit_friedrich',
+        },
+        nextNodeId: (s) =>
+          selectStoryEvent('visit_friedrich', s, STORY_EVENTS, 'activity_friedrich_ordinary')
+            .targetNodeId,
+        effects: {
+          recordActivity: 'visit_friedrich',
+        },
+      },
+      {
+        id: 'visit_klaus_mech_choice',
+        text: {
+          en: 'Stop by Klaus Richter’s garage workshop in Pankow (Mechanic)',
+          de: 'Bei Klaus Richters Kfz-Werkstatt in Pankow vorbeischauen (Mechaniker)',
+        },
+        hint: {
+          en: 'Consumes 1 period · Sometimes out on weekday parts runs; freer evenings and weekends',
+          de: 'Verbraucht 1 Tageszeit · Werktags oft unterwegs; abends und am Wochenende meist dort',
+        },
+        condition: {
+          hasFlags: { met_klaus_mechanic: true },
+          notActivityToday: 'visit_klaus_mechanic',
+        },
+        nextNodeId: (s) =>
+          selectStoryEvent(
+            'visit_klaus_mechanic',
+            s,
+            STORY_EVENTS,
+            'activity_klaus_mech_ordinary'
+          ).targetNodeId,
+        effects: {
+          recordActivity: 'visit_klaus_mechanic',
         },
       },
       {
@@ -1545,12 +1652,6 @@ export const STORY_NODES: Record<string, StoryNode> = {
       markEventTriggered: 'ev_sabine_church_rumor',
       addJournalEntries: ['rumor_church_parcels'],
       addRumors: ['rumor_church_relay'],
-      updateRoute: {
-        routeId: 'high_wire',
-        discovered: true,
-        addCharacter: 'sabine',
-        addConversation: 'sabine_relay_whisper',
-      },
     },
     paragraphs: [
       {
@@ -2761,33 +2862,152 @@ export const STORY_NODES: Record<string, StoryNode> = {
         },
       },
       {
-        id: 'write_high_wire_letter',
+        id: 'write_parish_relay_letter',
         text: {
-          en: 'Write directly via Aunt Hannelore asking Anna honestly about the High Wire',
-          de: 'Offen über Tante Hannelore schreiben und Anna zum Drahtseilakt befragen',
+          en: 'Send a candid, unsealed letter to Anna through Aunt Hannelore’s parish relay',
+          de: 'Einen offenen Brief an Anna über Tante Hannelores Gemeindeboten schicken',
         },
         hint: {
-          en: 'Hand-carried relay · Only moves forward if Anna herself agrees',
-          de: 'Vertrauensbote · Kommt nur zustande, wenn Anna selbst zustimmt',
+          en: 'Hand-carried relay · Avoids postal inspectors',
+          de: 'Vertrauensbote · Umgeht die Postkontrolle',
         },
         condition: {
           hasFlags: { met_hannelore: true },
-          notFlags: ['letter_written_high_wire'],
-          minAnnaTrust: 82,
+          notFlags: ['letter_written_parish_relay'],
         },
         nextNodeId: 'daily_hub',
         effects: {
-          setFlags: { wrote_letter_today: true, letter_written_high_wire: true },
-          unlockLetters: ['player_letter_high_wire'],
+          setFlags: { wrote_letter_today: true, letter_written_parish_relay: true },
+          unlockLetters: ['player_letter_parish_relay'],
+          updateCharacterState: {
+            characterId: 'hannelore',
+            trustDelta: 4,
+          },
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_tunnel_friedrich_letter',
+        text: {
+          en: 'Tell Anna about meeting a quiet, decent family man named Friedrich at the pub',
+          de: 'Anna von dem ruhigen, anständigen Familienvater Friedrich aus der Eckkneipe schreiben',
+        },
+        condition: {
+          hasFlags: { met_friedrich: true },
+          notFlags: ['friedrich_reveal1_seen', 'letter_written_tunnel_friedrich'],
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_tunnel_friedrich: true },
+          annaClosenessDelta: 4,
+          annaTrustDelta: 3,
+          unlockLetters: ['player_tunnel_friedrich'],
           scheduleLetter: {
-            letterId: 'anna_high_wire_reply',
+            letterId: 'anna_tunnel_friedrich_reply',
             delayDays: 3,
           },
-          updateRoute: {
-            routeId: 'high_wire',
-            discovered: true,
-            addEvent: 'wrote_anna_high_wire',
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_tunnel_opportunity_letter',
+        text: {
+          en: 'Hint carefully to Anna that a quiet friend spoke of an underground passage from the West',
+          de: 'Anna vorsichtig andeuten, dass ein ruhiger Freund von einem unterirdischen Weg sprach',
+        },
+        condition: {
+          hasFlags: { friedrich_reveal1_seen: true },
+          notFlags: [
+            'tunnel_accepted',
+            'tunnel_closed_permanently',
+            'letter_written_tunnel_opp',
+          ],
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_tunnel_opp: true },
+          annaClosenessDelta: 4,
+          annaTrustDelta: 2,
+          unlockLetters: ['player_tunnel_opportunity'],
+          scheduleLetter: {
+            letterId: 'anna_tunnel_opportunity_reply',
+            delayDays: 3,
           },
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_tunnel_michael_letter',
+        text: {
+          en: 'Write to Anna about Friedrich’s brother Michael in Wedding and joining their circle',
+          de: 'Anna über Friedrichs Bruder Michael im Wedding und deine Aufnahme in die Gruppe schreiben',
+        },
+        condition: {
+          hasFlags: { tunnel_accepted: true },
+          notFlags: [
+            'tunnel_update3_seen',
+            'tunnel_window_missed',
+            'letter_written_tunnel_michael',
+          ],
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_tunnel_michael: true },
+          annaClosenessDelta: 5,
+          annaTrustDelta: 4,
+          unlockLetters: ['player_tunnel_michael'],
+          scheduleLetter: {
+            letterId: 'anna_tunnel_michael_reply',
+            delayDays: 3,
+          },
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_tunnel_waiting_letter',
+        text: {
+          en: 'Share with Anna the strain of silent weeks and delays while waiting on Michael’s news',
+          de: 'Anna über die stillen Wochen und Verzögerungen beim Warten auf Michaels Nachricht schreiben',
+        },
+        condition: {
+          hasFlags: { tunnel_accepted: true },
+          notFlags: ['tunnel_window_missed', 'letter_written_tunnel_waiting'],
+          custom: (s) =>
+            Boolean(s.storyFlags?.tunnel_silence_noticed || s.storyFlags?.tunnel_update3_seen),
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_tunnel_waiting: true },
+          annaClosenessDelta: 5,
+          annaTrustDelta: 4,
+          unlockLetters: ['player_tunnel_waiting'],
+          scheduleLetter: {
+            letterId: 'anna_tunnel_waiting_reply',
+            delayDays: 3,
+          },
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_tunnel_final_letter',
+        text: {
+          en: 'Send a quiet final note asking Anna to keep the kettle on before tonight’s attempt',
+          de: 'Eine stille letzte Nachricht schicken, dass Anna vor dieser Nacht den Tee bereithalten soll',
+        },
+        condition: {
+          hasFlags: { tunnel_final_ready: true },
+          notFlags: ['tunnel_window_missed', 'letter_written_tunnel_final'],
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_tunnel_final: true },
+          annaClosenessDelta: 6,
+          unlockLetters: ['player_tunnel_final'],
+          removeInventory: ['stationery'],
           advancePeriod: true,
         },
       },
@@ -3715,30 +3935,23 @@ export const STORY_NODES: Record<string, StoryNode> = {
     onEnterEffects: {
       markEventTriggered: 'ev_lindner_martin_intro',
       unlockCharacters: ['martin'],
-      addRumors: ['rumor_hospital_van'],
-      updateRoute: {
-        routeId: 'smuggled_out',
-        discovered: true,
-        addCharacter: 'lindner',
-        addConversation: 'lindner_martin_whisper',
-      },
     },
     paragraphs: [
       {
-        en: 'Frau Lindner beckons you inside her parlor and shuts both doors carefully before turning up the radio you repaired to mask your voices. Because you proved kind, discreet, and kept clear of official trouble, she opens a wooden biscuit tin and lifts out a crumpled slip.',
-        de: 'Frau Lindner winkt dich in ihre Stube, schließt beide Türen sorgfältig und dreht das reparierte Radio etwas lauter. Weil du verlässlich geblieben bist und ihr geholfen hast, greift sie leise in eine Keksdose.',
+        en: 'Frau Lindner beckons you inside her parlor and shuts both doors carefully before turning up the radio you repaired to mask your voices. Because you proved kind and discreet, she whispers quietly about the reality outside.',
+        de: 'Frau Lindner winkt dich in ihre Stube, schließt beide Türen sorgfältig und dreht das reparierte Radio etwas lauter. Weil du verlässlich geblieben bist, spricht sie offen über die Lage draußen.',
       },
       {
-        en: '“My nephew in Spandau knows a medical-supply courier—Martin Brandt,” she whispers, fingers trembling slightly on your sleeve. “He still drives sterile crates past the checkpoints on special hospital permits. If Herr Böttcher never catches a hint of it, Martin agreed to size you up.”',
-        de: '„Ein Bekannter meines Neffen – Martin Brandt – fährt noch mit Sondergenehmigung Arzneikisten durch die Kontrollpunkte“, flüstert sie. „Wenn Herr Böttcher niemals Verdacht schöpft, will Martin einmal mit dir reden.“',
+        en: '“My nephew knows a medical-supply driver named Martin Brandt,” she murmurs softly. “Before this month, folks begged drivers for hidden rides—but every clinic gate is watched twice as hard now. Martin won’t touch anything unless a true organized line stands behind it; don’t try chasing a reckless favor on your own.”',
+        de: '„Ein Bekannter meines Neffen – Martin Brandt – fährt noch Arzneiwagen über die Stadtgrenze“, flüstert sie. „Früher hofften viele auf ein Versteck beim Fahrer, doch seit Oktober kontrollieren sie schärfer. Ohne verlässliche Hintermänner rührt niemand mehr ein Risiko an.“',
       },
     ],
     choices: [
       {
         id: 'lindner_meet_martin_now',
         text: {
-          en: 'Step down to the quiet rear courtyard archway where Martin is waiting',
-          de: 'Hinab zum stillen hinteren Torbogen gehen, wo Martin wartet',
+          en: 'Speak briefly with Martin Brandt by the courtyard archway out of respect for Frau Lindner',
+          de: 'Aus Achtung vor Frau Lindner kurz am Torbogen mit Martin Brandt sprechen',
         },
         nextNodeId: 'activity_martin_meeting',
         effects: {
@@ -3748,8 +3961,8 @@ export const STORY_NODES: Record<string, StoryNode> = {
       {
         id: 'lindner_meet_martin_later',
         text: {
-          en: 'Thank Frau Lindner softly—meet Martin another time when the stairwell is clear',
-          de: 'Frau Lindner leise danken – Martin ein andermal treffen, wenn das Haus ruhig ist',
+          en: 'Thank Frau Lindner softly for looking out for you and head back upstairs',
+          de: 'Frau Lindner leise für ihre Fürsorge danken und wieder hinaufgehen',
         },
         nextNodeId: 'daily_hub',
         effects: {
@@ -3774,8 +3987,8 @@ export const STORY_NODES: Record<string, StoryNode> = {
         id: 'martin_vetting_line',
         speaker: { en: 'Martin Brandt', de: 'Martin Brandt' },
         text: {
-          en: '“Frau Lindner treats you like her own son. Still—a false-bottomed compartment beneath hospital crates carries ten years in prison for me and leaves my wife alone. Tell me plainly: why should I trust you not to panic at a barrier, and have you drawn any warden’s eye to Dunckerstraße?”',
-          de: '„Frau Lindner spricht gut von Ihnen. Trotzdem bedeutet ein Versteck unter Arzneikisten für mich Zuchthaus und für meine Familie das Ende. Warum soll ich darauf vertrauen, dass Sie bei einer Kontrolle still bleiben und niemand auf Sie achtet?“',
+          en: '“Frau Lindner speaks kindly of you, young man. Still—with October patrols gripping every gate, nobody takes lone passengers off stairwell favors anymore. Keep your nose clean and stay clear of amateur schemes.”',
+          de: '„Frau Lindner spricht gut von Ihnen. Aber bei den Kontrollen dieses Herbstes nimmt kein Fahrer mehr jemanden bloß auf Nachbarschaftsbitten mit. Bleiben Sie vorsichtig und lassen Sie sich auf nichts Unüberlegtes ein.“',
         },
       },
     ],
@@ -3783,34 +3996,22 @@ export const STORY_NODES: Record<string, StoryNode> = {
       {
         id: 'martin_calm_answer',
         text: {
-          en: 'Answer evenly, explain Anna’s situation quietly, and promise absolute silence',
-          de: 'Gefasst antworten, von Anna erzählen und unbedingtes Stillschweigen zusichern',
+          en: 'Respect his caution, thank him calmly for the warning, and never mention it upstairs',
+          de: 'Seine Vorsicht achten, ruhig für die Warnung danken und im Haus schweigen',
         },
         nextNodeId: 'activity_martin_meeting_confirm',
         effects: {
           setFlags: { martin_meeting_resolved: true },
-          upgradeRumor: { id: 'rumor_hospital_van', reliability: 'confirmed' },
-          addRumors: ['rumor_brandt_trunk'],
           updateCharacterState: {
             characterId: 'martin',
-            trustDelta: 22,
-            addSharedInfo: ['martin_compartment_vetted'],
+            trustDelta: 12,
           },
           appendCharacterNote: {
             characterId: 'martin',
             note: {
-              en: 'Satisfied by your calm manner and clean reputation. Prepared to consider hiding you inside the medical transport.',
-              de: 'Von deiner ruhigen Art und deinem unauffälligen Lebenswandel überzeugt.',
+              en: 'Met via Frau Lindner; warned you that clinic drivers no longer risk unbrokered border crossings.',
+              de: 'Über Frau Lindner begegnet; warnte dich, dass Fahrer keine ungesicherten Gefallen mehr wagen.',
             },
-          },
-          updateRoute: {
-            routeId: 'smuggled_out',
-            discovered: true,
-            available: true,
-            trustEstablished: true,
-            addCharacter: 'martin',
-            addConversation: 'martin_compartment_talk',
-            addEvent: 'martin_trusted',
           },
         },
       },
@@ -3955,22 +4156,15 @@ export const STORY_NODES: Record<string, StoryNode> = {
     onEnterEffects: {
       markEventTriggered: 'ev_gathering_tunnel_intro',
       unlockCharacters: ['heinrich'],
-      addRumors: ['rumor_cellar_digging'],
-      updateRoute: {
-        routeId: 'the_tunnel',
-        discovered: true,
-        addCharacter: 'klara',
-        addConversation: 'klara_gathering_intro',
-      },
     },
     paragraphs: [
       {
-        en: 'Tonight the Friedrichshain back room is smaller and far quieter. Klara checks the street blinds before gesturing toward a hollow-eyed engineering graduate with clay dried beneath his fingernails—Heinrich Voss.',
-        de: 'Heute ist die Runde im Friedrichshainer Hinterzimmer kleiner und merklich ernster. Klara prüft die Straßenläden und deutet auf einen übernächtigten Bauingenieur mit getrocknetem Lehm unter den Fingernägeln – Heinrich Voss.',
+        en: 'Tonight the Friedrichshain back room is smaller and noticeably tense. Klara checks the street blinds before introducing a quiet, tired engineering graduate named Heinrich Voss.',
+        de: 'Heute ist die Runde im Friedrichshainer Hinterzimmer kleiner und merklich angespannt. Klara prüft die Straßenläden und stellt dir einen ruhigen, übernächtigten Bauingenieur vor – Heinrich Voss.',
       },
       {
-        en: 'Around the table, whispers pass of cellars beneath northern Mitte where half a dozen friends are shoring sand timber inch by inch toward West Berlin.',
-        de: 'Am Tisch wird leise über Keller im Norden von Mitte gesprochen, wo eine kleine Gruppe Nacht für Nacht einen Stollen Richtung Westen abstützt.',
+        en: 'Around the table, conversation stays guarded: people trade grim news of municipal grates being welded shut and remind each other that real plans in this city belong strictly to families and lifelong friends—never casual back-room meetings.',
+        de: 'Am Tisch bleiben die Gespräche vorsichtig: Man berichtet von zugeschweißten Gittern unter der Stadt und erinnert daran, dass ernsthafte Hoffnungen in Berlin nie über lose Treffen, sondern nur über echtes Vertrauen laufen.',
       },
     ],
     dialogue: [
@@ -3978,85 +4172,25 @@ export const STORY_NODES: Record<string, StoryNode> = {
         id: 'heinrich_tunnel_ask',
         speaker: { en: 'Heinrich Voss', de: 'Heinrich Voss' },
         text: {
-          en: '“Klara says you have steady hands with wiring and lamps, and Dieter trusts you. Down in clay twenty feet under border guards, panic kills everybody in the shaft. Will you stand with our circle—keep total silence and do your share if we break through?”',
-          de: '„Klara sagt, Sie verstehen etwas von Lichtleitungen, und Dieter hält große Stücke auf Sie. Sechs Meter unter Grenzposten bringt Panik alle in Gefahr. Stehen Sie zu unserer Gruppe – mit völligem Schweigen und Verlässlichkeit?“',
+          en: '“Don’t chase street whispers, friend. Anyone worth trusting stays quiet around his own kitchen table until the hour actually comes.”',
+          de: '„Lauf keinen Straßengerüchten nach, Freund. Wer wirklich verlässlich ist, schweigt am eigenen Küchentisch, bis die Stunde wirklich da ist.“',
         },
       },
     ],
     choices: [
       {
-        id: 'heinrich_join_tunnel',
+        id: 'heinrich_gathering_leave',
         text: {
-          en: 'Agree steadily—offer your electrical skills and absolute group discretion',
-          de: 'Ruhig zusagen – deine Kenntnisse und unbedingte Verschwiegenheit anbieten',
+          en: 'Nod quietly, respect their caution, and walk home through side streets',
+          de: 'Still nicken, ihre Vorsicht achten und durch Seitenstraßen heimgehen',
         },
-        nextNodeId: 'activity_gathering_tunnel_confirm',
+        nextNodeId: 'daily_hub',
         effects: {
           setFlags: { heinrich_meeting_resolved: true },
-          upgradeRumor: { id: 'rumor_cellar_digging', reliability: 'confirmed' },
-          addRumors: ['rumor_tunnel_crew'],
           updateCharacterState: {
             characterId: 'heinrich',
-            trustDelta: 22,
-            addSharedInfo: ['heinrich_tunnel_invited'],
+            trustDelta: 8,
           },
-          appendCharacterNote: {
-            characterId: 'heinrich',
-            note: {
-              en: 'Accepted you into the vetted tunnel circle beneath northern Mitte after Klara’s introduction.',
-              de: 'Nahm dich nach Klaras Fürsprache in den Kreis für das Tunnelprojekt unter Mitte auf.',
-            },
-          },
-          updateRoute: {
-            routeId: 'the_tunnel',
-            discovered: true,
-            available: true,
-            trustEstablished: true,
-            addCharacter: 'heinrich',
-            addConversation: 'heinrich_tunnel_vetting',
-            addEvent: 'tunnel_circle_joined',
-          },
-        },
-      },
-      {
-        id: 'heinrich_decline_tunnel',
-        text: {
-          en: 'Express doubt that an underground tunnel can stay hidden from street patrols',
-          de: 'Zweifel äußern, dass ein Tunnel unter den Streifen verborgen bleiben kann',
-        },
-        nextNodeId: 'daily_hub',
-        effects: {
-          setFlags: { heinrich_rejected: true, heinrich_meeting_resolved: true },
-          markMissedOpportunity: 'route_the_tunnel',
-          updateCharacterState: {
-            characterId: 'heinrich',
-            trustDelta: -18,
-          },
-          advancePeriod: true,
-          setLocation: 'apartment',
-        },
-      },
-    ],
-  },
-
-  activity_gathering_tunnel_confirm: {
-    id: 'activity_gathering_tunnel_confirm',
-    locationId: 'backroom_friedrichshain',
-    paragraphs: [
-      {
-        en: 'Heinrich exhales slowly and shakes your hand once—grip calloused and cold. Klara folds away her blueprints. “Wait until you are ready,” she murmurs. “Nobody steps into that cellar until the last timber brace holds.”',
-        de: 'Heinrich atmet langsam aus und schüttelt dir einmal fest die Hand. Klara faltet die Pläne zusammen. „Warte, bis du dir völlig im Klaren bist“, flüstert sie. „Niemand steigt hinab, bevor der letzte Stützrahmen hält.“',
-      },
-    ],
-    choices: [
-      {
-        id: 'tunnel_confirm_leave',
-        text: {
-          en: 'Walk home separately through side streets',
-          de: 'Getrennt durch Seitenstraßen heimgehen',
-        },
-        nextNodeId: 'daily_hub',
-        effects: {
           advancePeriod: true,
           setLocation: 'apartment',
         },
@@ -4070,13 +4204,6 @@ export const STORY_NODES: Record<string, StoryNode> = {
     onEnterEffects: {
       unlockCharacters: ['hannelore'],
       setFlags: { met_hannelore: true },
-      addRumors: ['rumor_high_wire_span'],
-      updateRoute: {
-        routeId: 'high_wire',
-        discovered: true,
-        addCharacter: 'hannelore',
-        addConversation: 'hannelore_parish_talk',
-      },
     },
     paragraphs: [
       {
@@ -4084,8 +4211,8 @@ export const STORY_NODES: Record<string, StoryNode> = {
         de: 'Im stillen Gemeindehof hinter der Köpenicker Backsteinkirche stellt Sabine dich Annas Tante Hannelore Weber vor – einer ruhigen Frau mit grauem Haar, die Wollsachen verpackt.',
       },
       {
-        en: 'When Sabine steps outside to watch the gate, Aunt Hannelore slides an unsealed slip from inside her prayer book. Anna mentions that Ursula’s uncle, a retired Varieté stage rigger in Charlottenburg, has talked quietly of old canal warehouse gables facing across the border.',
-        de: 'Als Sabine hinausgeht, um nach dem Tor zu sehen, zieht Tante Hannelore einen unfrankierten Zettel aus ihrem Gesangbuch: Anna erwähnt darin Ursulas Onkel, einen alten Bühnenarbeiter in Charlottenburg, und hohe Speicher-Giebel am Kanal.',
+        en: 'When Sabine steps outside to watch the gate, Aunt Hannelore closes her prayer book and lowers her voice. Through church relatives out in Brandenburg, she can quietly tuck unsealed family letters into supply parcels bound for Charlottenburg—so whatever Anna shares with you never passes beneath a censor’s steam kettle.',
+        de: 'Als Sabine hinausgeht, um nach dem Tor zu sehen, schließt Tante Hannelore ihr Gesangbuch und senkt die Stimme. Über kirchliche Verwandte in Brandenburg kann sie offene Familienbriefe still in Päckchen nach Charlottenburg weitergeben – damit nichts von dem, was Anna dir anvertraut, durch die Postprüfung geht.',
       },
     ],
     dialogue: [
@@ -4093,46 +4220,32 @@ export const STORY_NODES: Record<string, StoryNode> = {
         id: 'hannelore_parish_line',
         speaker: { en: 'Tante Hannelore', de: 'Tante Hannelore' },
         text: {
-          en: '“It sounds half mad—a stage rigger’s dream over open rooftops. I will not pass a single rope or signal unless you write to Anna personally through my hands and my niece agrees with her own eyes open.”',
-          de: '„Es klingt fast verwegen. Ich gebe keinen einzigen Schritt weiter, solange du nicht persönlich über meine Hände an Anna schreibst und sie selbst einverstanden ist.“',
+          en: '“Anna has always had a mind of her own, {{playerName}}, even when she writes gently to keep from frightening you. If the day comes that you two need private words carried safely without postal eyes, bring them straight to my hands.”',
+          de: '„Anna hatte schon immer ihren eigenen Kopf, {{playerName}}, auch wenn sie behutsam schreibt, um dich nicht zu erschrecken. Wenn ihr zwei Worte braucht, die keine fremden Augen sehen dürfen, bring sie direkt in meine Hände.“',
         },
       },
     ],
     choices: [
       {
-        id: 'hannelore_promise_write',
+        id: 'hannelore_accept_relay',
         text: {
-          en: 'Promise to write directly to Anna via her relay before deciding anything',
-          de: 'Versprechen, zuerst über ihren Botenweg direkt an Anna zu schreiben',
+          en: 'Thank Aunt Hannelore warmly and promise to treat her parish channel with care',
+          de: 'Tante Hannelore herzlich danken und größte Verschwiegenheit versprechen',
         },
         nextNodeId: 'daily_hub',
         effects: {
           updateCharacterState: {
             characterId: 'hannelore',
             trustDelta: 12,
-            addSharedInfo: ['hannelore_high_wire_rule'],
+            addSharedInfo: ['hannelore_parish_courier'],
           },
           appendCharacterNote: {
             characterId: 'hannelore',
             note: {
-              en: 'Entrusted you with Anna’s hint about the warehouse roofs—strictly requires Anna’s direct letter agreement before proceeding.',
-              de: 'Vertraute dir Annas Hinweis auf die Speicher an – besteht jedoch auf Annas persönlicher Zusage per Brief.',
+              en: 'Offered a quiet parish courier channel so you and Anna can correspond without postal censorship.',
+              de: 'Bot einen stillen Botenweg über die Gemeinde an, damit du und Anna ohne Postkontrolle schreiben könnt.',
             },
           },
-          advancePeriod: true,
-          setLocation: 'apartment',
-        },
-      },
-      {
-        id: 'hannelore_decline_wire',
-        text: {
-          en: 'Tell Aunt Hannelore you would never pull Anna onto a dark warehouse roof',
-          de: 'Tante Hannelore sagen, du würdest Anna niemals auf ein dunkles Speicherdach ziehen',
-        },
-        nextNodeId: 'daily_hub',
-        effects: {
-          setFlags: { anna_high_wire_declined: true },
-          markMissedOpportunity: 'route_high_wire',
           advancePeriod: true,
           setLocation: 'apartment',
         },
@@ -4157,6 +4270,17 @@ export const STORY_NODES: Record<string, StoryNode> = {
       const hasOverWall = state.routes?.over_the_wall?.available;
       const hasSmuggled = state.routes?.smuggled_out?.available;
       const hasTunnel = state.routes?.the_tunnel?.available;
+      const hasTunnelWait = Boolean(
+        state.storyFlags?.tunnel_accepted &&
+          !state.storyFlags?.tunnel_final_ready &&
+          !state.storyFlags?.tunnel_closed_permanently &&
+          !state.storyFlags?.tunnel_window_missed
+      );
+      const hasCarWait = Boolean(
+        state.storyFlags?.car_smuggling_waiting &&
+          !state.storyFlags?.car_opportunity_ready &&
+          !state.storyFlags?.car_smuggling_abandoned
+      );
       const hasHighWire = state.routes?.high_wire?.available;
       const activeCount = [hasOverWall, hasSmuggled, hasTunnel, hasHighWire].filter(
         Boolean
@@ -4176,13 +4300,38 @@ export const STORY_NODES: Record<string, StoryNode> = {
               en: `Over the past two months, your friendships, discretion, and persistence have opened ${activeCount} concrete escape possibilit${activeCount === 1 ? 'y' : 'ies'}. Yet stepping toward the border carries mortal risk—while choosing patience means accepting years of separation on faith.`,
               de: `Durch deine Begegnungen, Vorsicht und Ausdauer haben sich dir ${activeCount} konkrete Fluchtwege eröffnet. Doch jeder Gang an die Grenze birgt Lebensgefahr – während Geduld bedeutet, lange Trennung auf ungewisse Zeit zu tragen.`,
             }
-          : {
-              en: 'No viable escape route has opened through your contacts before the concrete tightened around Berlin—leaving only the heavy, deliberate choice to endure and wait.',
-              de: 'Vor dem Festwerden der Sperren hat sich dir über deine Kontakte kein gesicherter Fluchtweg eröffnet – so bleibt nur die bewusste Entscheidung auszuharren und zu warten.',
-            },
+          : hasTunnelWait || hasCarWait
+            ? {
+                en: 'Although final confirmation has not yet arrived, you are already waiting inside an ongoing arrangement—leaving the heavy choice between holding steady until word reaches you or stepping back toward patience.',
+                de: 'Obwohl das endgültige Zeichen noch aussteht, befindest du dich bereits in einer laufenden Wartezeit – zwischen ruhigem Ausharren bis zur Nachricht oder dem bewussten Weg der Geduld.',
+              }
+            : {
+                en: 'No viable escape route has opened through your contacts before the concrete tightened around Berlin—leaving only the heavy, deliberate choice to endure and wait.',
+                de: 'Vor dem Festwerden der Sperren hat sich dir über deine Kontakte kein gesicherter Fluchtweg eröffnet – so bleibt nur die bewusste Entscheidung auszuharren und zu warten.',
+              },
       ];
     },
     choices: [
+      {
+        id: 'tp_choose_over_the_wall_klaus',
+        text: {
+          en: 'Commit to Route A: Über die Mauer — Keep your pact with Klaus Richter north of Prenzlauer Berg',
+          de: 'Weg A wählen: Über die Mauer – Die Verabredung mit Klaus Richter einlösen',
+        },
+        hint: {
+          en: 'Direct crossing agreed upon with Klaus Richter',
+          de: 'Direkter Übergang nördlich von Prenzlauer Berg, besprochen mit Klaus Richter',
+        },
+        condition: {
+          routeAvailable: 'over_the_wall',
+          hasFlags: { klaus_agreed_attempt: true },
+        },
+        nextNodeId: 'camp_a_intro',
+        effects: {
+          setEscapeRoute: 'over_the_wall',
+          updateRoute: { routeId: 'over_the_wall', outcome: 'selected' },
+        },
+      },
       {
         id: 'tp_choose_over_the_wall',
         text: {
@@ -4193,7 +4342,10 @@ export const STORY_NODES: Record<string, StoryNode> = {
           en: 'Direct, dangerous nocturnal crossing learned through Dieter and Hannes',
           de: 'Direkter, gefährlicher Nachtübergang über Dieter und Hannes',
         },
-        condition: { routeAvailable: 'over_the_wall' },
+        condition: {
+          routeAvailable: 'over_the_wall',
+          notFlags: ['klaus_agreed_attempt'],
+        },
         nextNodeId: 'camp_a_intro',
         effects: {
           setEscapeRoute: 'over_the_wall',
@@ -4203,12 +4355,12 @@ export const STORY_NODES: Record<string, StoryNode> = {
       {
         id: 'tp_choose_smuggled_out',
         text: {
-          en: 'Commit to Route B: Im Kofferraum — Martin Brandt’s medical transport',
-          de: 'Weg B wählen: Im Kofferraum – Martin Brandts Arzneitransport',
+          en: 'Commit to Route B: Im Kofferraum — The vehicle crossing arranged via Thomas Berger',
+          de: 'Weg B wählen: Im Kofferraum – Der über Thomas Berger vermittelte Fahrzeugübergang',
         },
         hint: {
-          en: 'Concealed vehicle crossing vouched for by Frau Lindner',
-          de: 'Versteckte Fahrt über den Kontrollpunkt durch Frau Lindner und Martin Brandt',
+          en: 'Concealed vehicle crossing brokered through mechanic Klaus Richter and Thomas Berger',
+          de: 'Verdeckter Fahrzeugübergang, vermittelt über Klaus Richter und Thomas Berger',
         },
         condition: { routeAvailable: 'smuggled_out' },
         nextNodeId: 'camp_b_intro',
@@ -4218,31 +4370,77 @@ export const STORY_NODES: Record<string, StoryNode> = {
         },
       },
       {
-        id: 'tp_choose_the_tunnel',
+        id: 'tp_choose_smuggled_out_wait',
         text: {
-          en: 'Commit to Route C: Der Tunnel — Heinrich Voss’s Friedrichshain circle',
-          de: 'Weg C wählen: Der Tunnel – Heinrich Voss’ Grabungsgruppe',
+          en: 'Hold to Route B: Im Kofferraum — Finish waiting for Thomas Berger’s contact',
+          de: 'An Weg B festhalten: Im Kofferraum – Weiter auf Thomas Bergers Zeichen warten',
         },
         hint: {
-          en: 'Underground passage coordinated with Klara and Heinrich',
-          de: 'Unterirdischer Weg gemeinsam mit Klara und Heinrich',
+          en: 'Thomas Berger has not yet confirmed the crossing slot; stay discreet while waiting',
+          de: 'Thomas Berger hat noch keinen Termin gemeldet; lebe unauffällig weiter, bis er sich meldet',
+        },
+        condition: {
+          hasFlags: { car_smuggling_waiting: true },
+          notFlags: ['car_opportunity_ready', 'car_smuggling_abandoned'],
+          custom: (s) => !s.routes?.smuggled_out?.available,
+        },
+        nextNodeId: 'camp_b_waiting_bridge',
+        effects: {
+          setEscapeRoute: 'smuggled_out',
+        },
+      },
+      {
+        id: 'tp_choose_the_tunnel',
+        text: {
+          en: 'Commit to Route C: Der Tunnel — Join Friedrich Weber’s family and Michael Weber’s group',
+          de: 'Weg C wählen: Der Tunnel – Mit Friedrich Webers Familie und Michael Webers Gruppe gehen',
+        },
+        hint: {
+          en: 'Confirmed final passage coordinated from Wedding by Michael Weber',
+          de: 'Bestätigter unterirdischer Übergang über Michael Weber im Wedding',
         },
         condition: { routeAvailable: 'the_tunnel' },
         nextNodeId: 'camp_c_intro',
         effects: {
           setEscapeRoute: 'the_tunnel',
+          setFlags: { tunnel_ready_resolved: true },
           updateRoute: { routeId: 'the_tunnel', outcome: 'selected' },
+        },
+      },
+      {
+        id: 'tp_choose_the_tunnel_wait',
+        text: {
+          en: 'Hold to Route C: Der Tunnel — Finish waiting with Friedrich Weber for Michael’s signal',
+          de: 'An Weg C festhalten: Der Tunnel – Mit Friedrich Weber auf Michaels Zeichen warten',
+        },
+        hint: {
+          en: 'You accepted Friedrich’s invitation; stay steady through the remaining wait until confirmation arrives',
+          de: 'Du hast Friedrichs Einladung angenommen; warte die letzten Tage ruhig bis zum Zeichen ab',
+        },
+        condition: {
+          hasFlags: { tunnel_accepted: true },
+          notFlags: [
+            'tunnel_final_ready',
+            'tunnel_ready_resolved',
+            'tunnel_closed_permanently',
+            'tunnel_window_missed',
+          ],
+          custom: (s) => !s.routes?.the_tunnel?.available,
+        },
+        nextNodeId: 'camp_c_waiting_bridge',
+        effects: {
+          setEscapeRoute: 'the_tunnel',
         },
       },
       {
         id: 'tp_choose_high_wire',
         text: {
-          en: 'Commit to Route D: Der Drahtseilakt — With Anna waiting on the western roof',
-          de: 'Weg D wählen: Der Drahtseilakt – Gemeinsam mit Anna über Tante Hannelores Verbindung',
+          en: 'Commit to Route D: Der Drahtseilakt — The Zipline Escape (prepared with Anna)',
+          de: 'Weg D wählen: Der Drahtseilakt (Flucht per Seilbahn) – Gemeinsam mit Anna',
         },
         hint: {
-          en: 'Joint rooftop crossing agreed to directly by Anna',
-          de: 'Gemeinsames Wagnis mit Annas ausdrücklicher Zusage',
+          en: 'Rooftop zipline crossing conceived and prepared by Anna in West Berlin',
+          de: 'Von Anna in West-Berlin erdachter und vorbereiteter Seilbahn-Übergang',
         },
         condition: { routeAvailable: 'high_wire' },
         nextNodeId: 'camp_d_intro',
@@ -4308,5 +4506,1436 @@ export const STORY_NODES: Record<string, StoryNode> = {
     ],
   },
 
+  // =========================================================================
+  // OVER THE WALL CAMPAIGN STAGES 1–5 & KLAUS RICHTER ARC
+  // =========================================================================
+  event_schumann_broadcast: {
+    id: 'event_schumann_broadcast',
+    locationId: 'apartment',
+    time: '06:45',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_schumann_radio_broadcast',
+      setFlags: { heard_schumann_broadcast: true },
+      addJournalEntries: ['hist_conrad_schumann'],
+    },
+    paragraphs: [
+      {
+        en: 'Before the morning kettle whistles, you turn the Stern-Radio dial gently past static toward RIAS Berlin, keeping the volume low against the plaster wall. Amid short reports on city traffic, the announcer mentions a photograph circulating in the West: on August 15, Conrad Schumann—a nineteen-year-old East German border guard stationed near Bernauer Straße—stepped over low concertina wire into West Berlin.',
+        de: 'Noch bevor der Wasserkessel pfeift, drehst du den Sender am Stern-Radio leise durch das Rauschen auf RIAS Berlin. Zwischen knappen Meldungen zum Stadtverkehr erwähnt der Sprecher ein Foto, das im Westen die Runde macht: Am 15. August habe Conrad Schumann – ein neunzehnjähriger Grenzpolizist nahe der Bernauer Straße – niedrigen Stacheldraht überwunden und sei nach West-Berlin gewechselt.',
+      },
+      {
+        en: 'The report gives no map or street instruction—only the brief, stubborn fact that even with guards standing along the line, a young man your own age crossed to the other side and kept walking.',
+        de: 'Die Meldung nennt weder Straßenlücken noch Einzelheiten – nur die schlichte, hartnäckige Tatsache, dass ein junger Mann in deinem Alter hinübergekommen ist, obwohl die Posten längst standen.',
+      },
+      {
+        en: 'In the quiet room, you switch the dial back to an ordinary East Berlin weather bulletin and stand for a moment beside Anna’s letters on the oilcloth.',
+        de: 'In der stillen Küche drehst du das Gerät rasch zurück auf den Wetterbericht und bleibst einen Moment neben Annas Briefen am Tisch stehen.',
+      },
+    ],
+    choices: [
+      {
+        id: 'schumann_react_interested',
+        text: {
+          en: 'Hold onto the thought quietly: if even a guard got across, separation may not be final',
+          de: 'Den Gedanken still festhalten: Wenn selbst ein Grenzer hinüberkam, ist nichts endgültig',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { schumann_reaction: 'interested' },
+          addJournalEntries: ['thought_schumann_possibility'],
+        },
+      },
+      {
+        id: 'schumann_react_wondering',
+        text: {
+          en: 'Wonder silently whether any unguarded stretches still exist weeks later',
+          de: 'Dich im Stillen fragen, ob nach Wochen überhaupt noch unbewachte Abschnitte bleiben',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { schumann_reaction: 'wondering' },
+          addJournalEntries: ['thought_schumann_possibility'],
+        },
+      },
+      {
+        id: 'schumann_react_dismissive',
+        text: {
+          en: 'Shake your head and put it out of mind—that was weeks ago, before concrete went up',
+          de: 'Den Kopf schütteln und es beiseiteschieben – das war vor Wochen, ehe Beton kam',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { schumann_reaction: 'dismissive' },
+        },
+      },
+    ],
+  },
+
+  work_klaus_broadcast: {
+    id: 'work_klaus_broadcast',
+    locationId: 'workshop',
+    time: '12:55',
+    timePeriod: 'afternoon',
+    onEnterEffects: {
+      markEventTriggered: 'ev_work_klaus_broadcast',
+      unlockCharacters: ['klaus'],
+    },
+    paragraphs: [
+      {
+        en: 'At the midday whistle in Hall 3, Dieter steps off to check a fuse rack while Klaus Richter—a twenty-four-year-old fitter from the next bench who grew up ten minutes from Dunckerstraße—sits down on an empty cable reel beside you with two lard sandwiches.',
+        de: 'Zur Mittagssirene in Halle 3 geht Dieter kurz zum Sicherungsregal, während Klaus Richter – ein vierundzwanzigjähriger Monteur von der Nachbarbank, aufgewachsen zehn Minuten von der Dunckerstraße – sich mit zwei Schmalzstullen auf eine Kabeltrommel neben dich setzt.',
+      },
+      {
+        en: 'After grumbling about yesterday’s Berlin football draw and watered-down canteen broth, Klaus lowers his voice slightly, nodding toward the boiler pipes where the hum covers speech.',
+        de: 'Nachdem er über das Berliner Fußball-Unentschieden und die dünne Kantinensuppe geschimpft hat, senkt Klaus etwas die Stimme in Richtung der surrenden Kesselrohre.',
+      },
+    ],
+    dialogue: [
+      {
+        id: 'klaus_stage2_line',
+        speaker: { en: 'Klaus Richter', de: 'Klaus Richter' },
+        text: {
+          en: '“Funny thing at the baker’s queue this morning—half the line was whispering about that nineteen-year-old border guard, Conrad Schumann, jumping the wire back on the fifteenth. People act like nobody gets out once the trucks roll in. Makes you think, doesn’t it?”',
+          de: '„Komisch heute früh beim Bäcker – die halbe Schlange hat über diesen neunzehnjährigen Grenzer Conrad Schumann getuschelt, der am fünfzehnten über den Draht gesprungen ist. Alle tun so, als wäre alles dicht. Bringt einen ins Grübeln, oder?“',
+        },
+      },
+    ],
+    choices: [
+      {
+        id: 'schumann_klaus_engage',
+        text: {
+          en: 'Answer candidly that it makes a person wonder what is still possible across the city',
+          de: 'Offen entgegnen, dass man sich unwillkürlich fragt, was in der Stadt noch möglich ist',
+        },
+        nextNodeId: 'work_klaus_broadcast_after',
+        effects: {
+          setFlags: {
+            discussed_broadcast_with_klaus: true,
+            klaus_broadcast_stance: 'engaged',
+          },
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 10,
+            addSharedInfo: ['klaus_broadcast_chat'],
+          },
+          appendCharacterNote: {
+            characterId: 'klaus',
+            note: {
+              en: 'Spoke openly with you at lunch about the Conrad Schumann news. Appreciated your honesty.',
+              de: 'Sprach in der Pause offen mit dir über die Meldung zu Conrad Schumann und schätzte deine Ehrlichkeit.',
+            },
+          },
+        },
+      },
+      {
+        id: 'schumann_klaus_neutral',
+        text: {
+          en: 'Keep it neutral—“That was two weeks ago, Klaus. Things change every morning now.”',
+          de: 'Neutral bleiben – „Das war vor zwei Wochen, Klaus. Jeden Morgen sieht es anders aus.“',
+        },
+        nextNodeId: 'work_klaus_broadcast_after',
+        effects: {
+          setFlags: {
+            discussed_broadcast_with_klaus: true,
+            klaus_broadcast_stance: 'neutral',
+          },
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 4,
+            addSharedInfo: ['klaus_broadcast_chat'],
+          },
+          appendCharacterNote: {
+            characterId: 'klaus',
+            note: {
+              en: 'Kept your response cautious when he mentioned Schumann, though he stayed friendly at the bench.',
+              de: 'Bliebst vorsichtig bei seiner Bemerkung über Schumann, doch an der Werkbank blieb er herzlich.',
+            },
+          },
+        },
+      },
+      {
+        id: 'schumann_klaus_avoid',
+        text: {
+          en: 'Change the subject quickly to Saturday’s football match and finish your sandwich',
+          de: 'Rasch auf das Fußballspiel am Samstag umlenken und dein Brot aufessen',
+        },
+        nextNodeId: 'work_klaus_broadcast_after',
+        effects: {
+          setFlags: {
+            discussed_broadcast_with_klaus: true,
+            klaus_broadcast_stance: 'avoided',
+          },
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: -2,
+          },
+          appendCharacterNote: {
+            characterId: 'klaus',
+            note: {
+              en: 'Steered away from talking about the border at work; Klaus took the hint without taking offense.',
+              de: 'Bist dem Thema im Betrieb ausgewichen; Klaus nahm den Wink hin, ohne dir böse zu sein.',
+            },
+          },
+        },
+      },
+    ],
+  },
+
+  work_klaus_broadcast_after: {
+    id: 'work_klaus_broadcast_after',
+    locationId: 'workshop',
+    time: '17:30',
+    timePeriod: 'afternoon',
+    paragraphs: (state) => {
+      const stance = state.storyFlags.klaus_broadcast_stance;
+      return [
+        stance === 'engaged'
+          ? {
+              en: 'Klaus gives a quick sideways grin as Krause steps back into Hall 3. “Didn’t figure you for someone who swallows everything printed on bulletin boards,” he murmurs, picking up his insulated pliers. By five-thirty, the two of you trade benches seamlessly until the shift whistle blows.',
+              de: 'Klaus lächelt kurz schief, als Krause zurück in Halle 3 tritt. „Hab mir gedacht, dass du nicht alles glaubst, was am schwarzen Brett steht“, murmelt er. Bis halb sechs arbeitet ihr Hand in Hand bis zur Sirene.',
+            }
+          : stance === 'neutral'
+            ? {
+                en: 'Klaus nods mildly, tapping the crust off his trousers. “True enough—hard to tell talk from fact lately,” he replies, shifting smoothly back to wire gauges and football lineups until the five-thirty whistle.',
+                de: 'Klaus nickt ruhig und klopft sich die Krümel von der Hose. „Stimmt schon – man weiß kaum noch, was Gerede ist“, meint er und wechselt zurück zu Drahtstärken und Fußball.',
+              }
+            : {
+                en: 'Klaus blinks once, catches himself, and grins easily. “Right—keep talk clean inside Hall 3,” he agrees, launching into a five-minute argument about Hertha’s wingback until the foreman walks past.',
+                de: 'Klaus blinzelt kurz, fängt sich aber sofort und grinst. „Hast recht – in Halle 3 redet man besser über Fußball“, stimmt er zu und redet bis zum Schichtende munter über Verteidiger und Tore.',
+              },
+        {
+          en: 'You pocket your 18.00 DM-Ost pay envelope at the depot gate and ride the tram back into Prenzlauer Berg.',
+          de: 'Am Tor steckst du deine 18,00 DM-Ost Lohntüte ein und fährst zurück nach Prenzlauer Berg.',
+        },
+      ];
+    },
+    choices: [
+      {
+        id: 'work_klaus_bcast_home',
+        text: {
+          en: 'Return home to Dunckerstraße (Evening)',
+          de: 'Nach Hause in die Dunckerstraße fahren (Abend)',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setPeriod: 'evening',
+          setTime: '18:15',
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  work_klaus_rapport: {
+    id: 'work_klaus_rapport',
+    locationId: 'workshop',
+    time: '17:30',
+    timePeriod: 'afternoon',
+    paragraphs: [
+      {
+        en: 'Throughout the afternoon shift in Hall 3, Klaus Richter works the relay panel beside yours. Neither of you touches sensitive subjects inside earshot of the foreman—instead, Klaus jokes about his aunt’s cabbage soup, complains about tram crowding on Schönhauser Allee, and shares two peppermints during the break.',
+        de: 'Während der Nachmittagsschicht in Halle 3 steht Klaus Richter am Schaltpult direkt neben dir. In Hörweite der Meister fällt kein heikles Wort – stattdessen flachst Klaus über die volle Schönhauser Allee, klagt über das Radio-Programm und teilt in der Pause zwei Pfefferminzbonbons.',
+      },
+      {
+        en: 'Little by little, working side by side turns him from another depot face into an easy, steady friend.',
+        de: 'Stück für Stück wird aus dem Kollegen an der Nachbarbank ein verlässlicher Freund.',
+      },
+    ],
+    choices: [
+      {
+        id: 'work_klaus_rapport_chat',
+        text: {
+          en: 'Trade a few jokes before clocking out and walk with him to the tram stop',
+          de: 'Noch kurz plaudern und gemeinsam zur Straßenbahn gehen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 6,
+          },
+          setPeriod: 'evening',
+          setTime: '18:15',
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  work_klaus_cafe_invite: {
+    id: 'work_klaus_cafe_invite',
+    locationId: 'workshop',
+    time: '17:25',
+    timePeriod: 'afternoon',
+    onEnterEffects: {
+      markEventTriggered: 'ev_work_klaus_cafe_invite',
+      setFlags: { klaus_cafe_invited: true },
+    },
+    paragraphs: [
+      {
+        en: 'After washing solder flux off your hands at the basin, Klaus falls into step beside you down the depot driveway, pulling his wool cap low against the breeze.',
+        de: 'Nachdem ihr euch am Becken den Schmutz von den Händen gewaschen habt, geht Klaus neben dir den Werkshof hinaus und zieht sich die Schiebermütze tief ins Gesicht.',
+      },
+    ],
+    dialogue: [
+      {
+        id: 'klaus_invite_line',
+        speaker: { en: 'Klaus Richter', de: 'Klaus Richter' },
+        text: {
+          en: '“Listen, {{playerName}}, my room in Weißensee gets depressing before six, and Zur Eckkneipe is half full of loudmouths. Sometimes I sit at that little café by Senefelderplatz—decent cake when they’ve got apples, and nobody leans over your shoulder. Drop by with me sometime, or walk over tonight if you’re free.”',
+          de: '„Hör mal, {{playerName}}, meine Bude in Weißensee ist vor sechs zum Einschlafen, und in der Eckkneipe sitzen mir zu viele Schwätzer. Ich geh manchmal ins kleine Café am Senefelderplatz – niemand hängt einem dort im Nacken. Komm doch heute oder die Tage mal auf einen Kaffee mit.“',
+        },
+      },
+    ],
+    choices: [
+      {
+        id: 'klaus_invite_now',
+        text: {
+          en: 'Walk over with Klaus to Café am Senefelderplatz right after the shift',
+          de: 'Gleich nach der Schicht mit Klaus ins Café am Senefelderplatz gehen',
+        },
+        nextNodeId: 'cafe_klaus_first',
+        effects: {
+          setLocation: 'local_cafe',
+          setPeriod: 'evening',
+          setTime: '18:25',
+          recordActivity: 'visit_klaus_cafe',
+        },
+      },
+      {
+        id: 'klaus_invite_later',
+        text: {
+          en: 'Tell him you’ll gladly take him up on it—catch him at the café another afternoon or evening',
+          de: 'Gern zusagen und ihn an einem der nächsten Nachmittage oder Abende dort treffen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setPeriod: 'evening',
+          setTime: '18:15',
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_first: {
+    id: 'cafe_klaus_first',
+    locationId: 'local_cafe',
+    time: '18:30',
+    timePeriod: 'evening',
+    onEnterEffects: {
+      markEventTriggered: 'ev_cafe_klaus_first',
+      setFlags: { klaus_cafe_visited: true },
+    },
+    paragraphs: [
+      {
+        en: 'Café am Senefelderplatz smells of toasted chicory, damp coats, and cinnamon sugar behind brass-rimmed glass. Klaus claims a corner marble table away from the door, slides two tarnished spoons across, and starts talking like neither of you works sixty hours a week around heavy switchgear.',
+        de: 'Das Café am Senefelderplatz riecht nach Malzkaffee, feuchten Mänteln und Zimt hinter einer beschlagenen Auslage. Klaus steuert einen kleinen Marmortisch abseits der Tür an, schiebt zwei Löffel herüber und redet endlich einmal ganz ohne Betriebssorgen.',
+      },
+      {
+        en: 'For an hour the conversation stays light and ordinary: Berlin-Liga football fixtures, whether the bakery on Dimitroffstraße finally received plum jam, how his younger cousin broke a bicycle wheel in Friedrichshain, and which old pre-war cinemas still run late comedies.',
+        de: 'Eine Stunde lang bleibt das Gespräch ganz alltäglich: Fußballergebnisse, ob der Bäcker an der Dimitroffstraße wieder Pflaumenmus hat, wie sein jüngerer Vetter sein Fahrrad verbog und welche alten Kinos noch gute Komödien zeigen.',
+      },
+    ],
+    dialogue: [
+      {
+        id: 'klaus_cafe1_line',
+        speaker: { en: 'Klaus Richter', de: 'Klaus Richter' },
+        text: {
+          en: '“Honest to God, just sitting somewhere without foreman Krause’s clipboard or a red banner overhead makes me feel human again. Same time again next week?”',
+          de: '„Ehrlich gesagt, einfach irgendwo zu sitzen ohne Krauses Klemmbrett und ohne Spruchband über dem Kopf tut richtig gut. Nächste Woche wieder?“',
+        },
+      },
+    ],
+    choices: [
+      {
+        id: 'cafe1_finish',
+        text: {
+          en: 'Finish your coffee and promise to meet Klaus again soon',
+          de: 'Aus­trinken und versprechen, dich bald wieder mit ihm hier zu treffen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 6,
+            addSharedInfo: ['klaus_cafe_ordinary_start'],
+          },
+          advancePeriod: true,
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_wall_talk: {
+    id: 'cafe_klaus_wall_talk',
+    locationId: 'local_cafe',
+    time: '18:35',
+    timePeriod: 'evening',
+    onEnterEffects: {
+      markEventTriggered: 'ev_cafe_klaus_wall_talk',
+      setFlags: {
+        klaus_cafe_stage3_done: true,
+        klaus_friendship_developed: true,
+      },
+      addJournalEntries: ['klaus_friendship_journal'],
+    },
+    paragraphs: [
+      {
+        en: 'Rain taps against the tall café windows. After twenty minutes comparing depot rumors and local football scores, Klaus sets his chipped porcelain cup down and looks out at a pair of border-district trucks rumbling south down Schönhauser Allee.',
+        de: 'Regen klopft an die hohen Caféfenster. Nachdem ihr zwanzig Minuten lang über Werkstattklatsch und Fußball gesprochen habt, stellt Klaus seine Tasse ab und blickt auf zwei Lastwagen hinaus, die die Schönhauser Allee hinunterrumpeln.',
+      },
+      {
+        en: 'The lighthearted tone fades gently without drama. He talks about how quiet his own block feels after dark—old neighbors moving out or stopping mid-sentence whenever someone new enters a doorway—and asks quietly how long a person is supposed to live pretending half the city hasn’t vanished.',
+        de: 'Der leichte Ton weicht ohne Pathos einem stilleren Ernst. Klaus erzählt, wie ruhig es abends auf seiner Straße geworden ist – wie Nachbarn mitten im Satz verstummen, sobald jemand die Tür öffnet – und fragt leise, wie lange man so tun soll, als fehle die halbe Stadt nicht.',
+      },
+    ],
+    choices: [
+      {
+        id: 'cafe_wall_open_up',
+        text: {
+          en: 'Admit how heavy the separation feels—every week makes the Wall look more permanent',
+          de: 'Zugeben, wie schwer dir diese Teilung fällt – jede Woche wirkt die Mauer endgültiger',
+        },
+        nextNodeId: 'cafe_klaus_wall_talk_after',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 8,
+            addSharedInfo: ['klaus_wall_conversation'],
+          },
+          appendCharacterNote: {
+            characterId: 'klaus',
+            note: {
+              en: 'Over coffee at Senefelderplatz, you both moved past small talk and spoke honestly about the wall closing around East Berlin.',
+              de: 'Im Café am Senefelderplatz seid ihr über Alltagsgespräche hinausgekommen und habt offen über die Mauer gesprochen.',
+            },
+          },
+        },
+      },
+      {
+        id: 'cafe_wall_measured',
+        text: {
+          en: 'Listen quietly and agree carefully—nobody knows what winter will bring',
+          de: 'Ruhig zuhören und bedächtig nicken – niemand weiß, was der Winter bringt',
+        },
+        nextNodeId: 'cafe_klaus_wall_talk_after',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 5,
+            addSharedInfo: ['klaus_wall_conversation'],
+          },
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_wall_talk_after: {
+    id: 'cafe_klaus_wall_talk_after',
+    locationId: 'local_cafe',
+    paragraphs: [
+      {
+        en: 'Klaus stares at the sugar bowl for a beat, then nods once. “Good to know I’m not the only one losing sleep over it,” he says gently, sliding his coat sleeves back on. Outside beneath the tram wires, you part ways with the unmistakable feeling that Klaus has become a real friend, not merely a face from the bench.',
+        de: 'Klaus blickt einen Moment auf die Zuckerdose, dann nickt er einmal. „Gut zu wissen, dass nicht nur ich nachts wach liege“, sagt er leise und zieht den Mantel wieder an. Draußen trennt ihr euch in dem sicheren Gefühl, dass Klaus längst ein echter Freund geworden ist.',
+      },
+    ],
+    choices: [
+      {
+        id: 'cafe_wall_leave',
+        text: {
+          en: 'Walk back toward Dunckerstraße',
+          de: 'Zurück Richtung Dunckerstraße gehen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          advancePeriod: true,
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_motivation: {
+    id: 'cafe_klaus_motivation',
+    locationId: 'local_cafe',
+    time: '18:40',
+    timePeriod: 'evening',
+    onEnterEffects: {
+      markEventTriggered: 'ev_cafe_klaus_motivation',
+      setFlags: { klaus_wants_escape: true },
+      addJournalEntries: ['klaus_shared_motivation_journal'],
+      addRumors: ['rumor_klaus_shared_hope'],
+      updateRoute: {
+        routeId: 'over_the_wall',
+        discovered: true,
+        addCharacter: 'klaus',
+        addConversation: 'klaus_shared_motivation',
+      },
+    },
+    paragraphs: [
+      {
+        en: 'By the second week of September, Café am Senefelderplatz feels like neutral ground—just two coats on brass hooks and quiet voices beneath the espresso machine’s hiss. Yet Klaus barely touches his spoon tonight. He watches the condensation trace lines down his water glass before turning directly to you.',
+        de: 'Im Café am Senefelderplatz kennt euch die Bedienung inzwischen als ruhige Stammgäste. Doch heute rührt Klaus seinen Löffel kaum an. Er beobachtet die Tropfen am Wasserglas, bevor er sich dir offen zuwendet.',
+      },
+      {
+        en: '“I didn’t bring this up at the depot because walls have ears there,” Klaus whispers, completely stripped of his usual banter. “My cousin got out to Steglitz last spring before the wire, and I kept thinking I’d wait another year for my mother’s sake. Now if I wait until frost, I’ll spend the next twenty years rewinding coils behind concrete. I’ve been thinking about trying to cross myself, {{playerName}}.”',
+        de: '„Im Werk wollte ich nichts sagen, dort haben die Wände Ohren“, flüstert Klaus ohne jeden Spott in der Stimme. „Mein Vetter ist im Frühjahr noch nach Steglitz gegangen, und ich dachte, ich warte wegen meiner Mutter noch ein Jahr. Wenn ich jetzt bis zum Frost bleibe, sitze ich zwanzig Jahre hinter Beton. Ich habe selbst ernsthaft darüber nachgedacht hinüberzugehen, {{playerName}}.“',
+      },
+    ],
+    choices: [
+      {
+        id: 'klaus_share_anna',
+        text: {
+          en: 'Confide in Klaus about Anna in Charlottenburg—you have been trying to get back to her since August',
+          de: 'Klaus im Vertrauen von Anna in Charlottenburg erzählen – du suchst seit August einen Weg zu ihr',
+        },
+        nextNodeId: 'cafe_klaus_motivation_reply',
+        effects: {
+          setFlags: { shared_anna_with_klaus: true },
+          annaClosenessDelta: 2,
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 8,
+            addSharedInfo: ['shared_anna_story'],
+          },
+          appendCharacterNote: {
+            characterId: 'klaus',
+            note: {
+              en: 'Confided his own wish to leave East Berlin; you shared the truth about Anna being stranded in West Berlin.',
+              de: 'Vertraute dir seinen Wunsch an, Ost-Berlin zu verlassen; du hast ihm ehrlich von Anna in West-Berlin erzählt.',
+            },
+          },
+        },
+      },
+      {
+        id: 'klaus_share_general',
+        text: {
+          en: 'Tell him honestly that you refuse to stay trapped here either, while keeping Anna’s details to yourself',
+          de: 'Ehrlich sagen, dass auch du nicht hier eingesperrt bleiben willst, ohne Annas Namen preiszugeben',
+        },
+        nextNodeId: 'cafe_klaus_motivation_reply',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 4,
+            addSharedInfo: ['shared_general_escape_hope'],
+          },
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_motivation_reply: {
+    id: 'cafe_klaus_motivation_reply',
+    locationId: 'local_cafe',
+    paragraphs: (state) => [
+      state.storyFlags.shared_anna_with_klaus
+        ? {
+            en: 'Klaus exhales softly, his eyes softening at once. “A girl waiting on the other side… no wonder you’ve looked half-ghosted at the morning bench since August,” he murmurs. “Nobody talks about it, yet every second person on our street is carrying someone missing in their pocket. Look—let’s keep our ears open quietly. Don’t do anything reckless alone.”',
+            de: 'Klaus atmet leise aus, sein Blick wird warm. „Ein Mädchen, das drüben wartet… kein Wunder, dass du seit August morgens so still warst“, murmelt er. „Niemand spricht es aus, aber jeder Zweite trägt jemanden im Kopf, der fehlt. Halten wir die Augen offen – mach bloß nichts Unüberlegtes allein.“',
+          }
+        : {
+            en: 'Klaus nods slowly, folding his napkin flat. “Fair enough—you don’t owe anybody every name in your life. Just know you’re not talking to a stone wall with me. Let’s watch how October goes before doing anything foolish.”',
+            de: 'Klaus nickt langsam und streicht seine Serviette glatt. „In Ordnung – man muss nicht jeden Namen aussprechen. Aber bei mir redest du nicht gegen eine Wand. Schauen wir, wie der Oktober wird, bevor jemand Dummheiten macht.“',
+          },
+    ],
+    choices: [
+      {
+        id: 'klaus_motivation_home',
+        text: {
+          en: 'Split the bill and walk into the evening air',
+          de: 'Zahlen und hinaus in die Abendluft treten',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          advancePeriod: true,
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  event_oct_klaus_decision: {
+    id: 'event_oct_klaus_decision',
+    locationId: 'apartment',
+    time: '07:05',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_oct_klaus_decision',
+    },
+    paragraphs: [
+      {
+        en: 'Through the chilly October stairwell, your thoughts return to Klaus Richter’s pale face beside your depot bench yesterday. Concrete wall segments now reach up along street corners where wire once hung; whatever small gaps remain along the northern railway cuts will not stay open into November.',
+        de: 'Im kühlen Oktobertreppenhaus denkst du an Klaus Richters blasses Gesicht gestern neben deiner Werkbank. An immer mehr Straßenecken stehen nun Betonplatten; die letzten Lücken an den nördlichen Bahneinschnitten bleiben nicht bis in den November offen.',
+      },
+      {
+        en: 'You promised to meet Klaus at Café am Senefelderplatz to talk honestly about whether either of you actually means to make an attempt before winter.',
+        de: 'Du und Klaus wolltet euch im Café am Senefelderplatz offen aussprechen, ob ihr vor dem Winter tatsächlich noch einen Versuch wagt.',
+      },
+    ],
+    choices: [
+      {
+        id: 'oct_klaus_go_now',
+        text: {
+          en: 'Keep today in mind and meet Klaus straight at Café am Senefelderplatz',
+          de: 'Direkt ins Café am Senefelderplatz gehen und die Sache mit Klaus bereden',
+        },
+        nextNodeId: 'cafe_klaus_decision',
+        effects: {
+          setLocation: 'local_cafe',
+          setTime: '18:20',
+          setPeriod: 'evening',
+          recordActivity: 'visit_klaus_cafe',
+        },
+      },
+      {
+        id: 'oct_klaus_wait_visit',
+        text: {
+          en: 'Start your morning first—you can meet Klaus at the café later',
+          de: 'Zuerst in den Tag gehen – du triffst Klaus später im Café',
+        },
+        nextNodeId: 'daily_hub',
+      },
+    ],
+  },
+
+  cafe_klaus_decision: {
+    id: 'cafe_klaus_decision',
+    locationId: 'local_cafe',
+    time: '18:45',
+    timePeriod: 'evening',
+    onEnterEffects: {
+      markEventTriggered: 'ev_cafe_klaus_decision',
+    },
+    paragraphs: [
+      {
+        en: 'October dusk settles early against the café glass. Across the marble table, Klaus turns an unlit matchstick endlessly between thumb and forefinger. The joking warmth of August is thin tonight; dark circles sit under his eyes, and his knee bounces steadily beneath the table.',
+        de: 'Die Oktoberdämmerung fällt früh auf die Fensterscheiben. Am Marmortisch dreht Klaus ruhelos ein Streichholz zwischen den Fingern. Seine lockere Art vom Sommer ist verflogen; unter den Augen liegen dunkle Schatten, und sein Knie wippt unruhig.',
+      },
+      {
+        en: '“Workers at the northern yards say masons are starting at the Pankow freight bank by month’s end,” Klaus murmurs, barely audible above a saucer clinking at the counter. “If two men slip north after dark before the wall closes completely… it’s either soon or never. Only—God, {{playerName}}, my hands won’t stop shaking when I picture the searchlights.”',
+        de: '„Leute vom Güterbahnhof sagen, Ende des Monats mauern sie die letzten Abschnitte bei Pankow zu“, murmelt Klaus kaum hörbar. „Wenn es überhaupt noch einen Moment gibt, dann bald – oder gar nicht mehr. Nur… verdammt, {{playerName}}, meine Hände zittern schon beim bloßen Gedanken an die Scheinwerfer.“',
+      },
+    ],
+    choices: [
+      {
+        id: 'klaus_reassure_pact',
+        text: {
+          en: 'Reassure Klaus steadily—agree to consider an attempt together, one step at a time, no pressure',
+          de: 'Klaus ruhig bestärken – gemeinsam einen Versuch erwägen, Schritt für Schritt, ohne Drängen',
+        },
+        nextNodeId: 'cafe_klaus_decision_after',
+        effects: {
+          setFlags: {
+            klaus_stage5_resolved: true,
+            klaus_agreed_attempt: true,
+            klaus_reassured: true,
+          },
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 8,
+            addSharedInfo: ['klaus_stage5_reassured'],
+          },
+          addJournalEntries: ['klaus_pact_journal'],
+          updateRoute: {
+            routeId: 'over_the_wall',
+            discovered: true,
+            available: true,
+            trustEstablished: true,
+            addCharacter: 'klaus',
+            addEvent: 'klaus_stage5_pact',
+          },
+        },
+      },
+      {
+        id: 'klaus_pressure_pact',
+        text: {
+          en: 'Push him firmly—“If you’re in, Klaus, steady your nerves. Hesitation gets people caught.”',
+          de: 'Ihn drängen – „Wenn wir es wagen, Klaus, reiß dich zusammen. Zögern kostet uns alles.“',
+        },
+        nextNodeId: 'cafe_klaus_decision_after',
+        effects: {
+          setFlags: {
+            klaus_stage5_resolved: true,
+            klaus_agreed_attempt: true,
+            klaus_pressured: true,
+          },
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: -8,
+            addSharedInfo: ['klaus_stage5_pressured'],
+          },
+          addJournalEntries: ['klaus_pact_journal'],
+          updateRoute: {
+            routeId: 'over_the_wall',
+            discovered: true,
+            available: true,
+            trustEstablished: true,
+            addCharacter: 'klaus',
+            addEvent: 'klaus_stage5_pact',
+          },
+        },
+      },
+      {
+        id: 'klaus_doubt_pact',
+        text: {
+          en: 'Admit your own fear honestly—“I’m scared too, Klaus. Let’s agree to meet when the time comes and decide with open eyes.”',
+          de: 'Eigene Zweifel offen aussprechen – „Mir geht es genauso, Klaus. Entscheiden wir erst am Abend selbst mit offenen Augen.“',
+        },
+        nextNodeId: 'cafe_klaus_decision_after',
+        effects: {
+          setFlags: {
+            klaus_stage5_resolved: true,
+            klaus_agreed_attempt: true,
+            klaus_expressed_doubts: true,
+          },
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 2,
+            addSharedInfo: ['klaus_stage5_doubts'],
+          },
+          addJournalEntries: ['klaus_pact_journal'],
+          updateRoute: {
+            routeId: 'over_the_wall',
+            discovered: true,
+            available: true,
+            trustEstablished: true,
+            addCharacter: 'klaus',
+            addEvent: 'klaus_stage5_pact',
+          },
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_decision_after: {
+    id: 'cafe_klaus_decision_after',
+    locationId: 'local_cafe',
+    paragraphs: (state) => {
+      if (state.storyFlags.klaus_pressured) {
+        return [
+          {
+            en: 'Klaus snaps the matchstick in half cleanly and pockets both ends without meeting your gaze. “Fine. You’re right—talking won’t cross anything,” he says flatly, his jaw tight. Walking out into the drizzle, his silence feels heavier than before.',
+            de: 'Klaus bricht das Streichholz entzwei und steckt beide Stücke ein, ohne dir in die Augen zu sehen. „Schon gut. Du hast ja recht“, sagt er knapp mit angespanntem Kiefer. Draußen im Nieselregen wiegt sein Schweigen schwer.',
+          },
+        ];
+      }
+      if (state.storyFlags.klaus_expressed_doubts) {
+        return [
+          {
+            en: 'Klaus lets out a quiet, shaky breath that almost turns into a laugh. “Thank God you’re human too,” he whispers. “I thought maybe I was just weak. All right—end of the month, we see where we stand.”',
+            de: 'Klaus atmet zittrig aus, fast wie ein kurzes Lachen. „Gott sei Dank geht es dir genauso“, flüstert er. „Ich dachte schon, ich wäre der Einzige. Gut – Ende des Monats sehen wir weiter.“',
+          },
+        ];
+      }
+      return [
+        {
+          en: 'Klaus looks up slowly, some of the tightness easing around his eyes. “You’ve got steadier nerves than me, {{playerName}}. All right—if we decide to try before November, we keep it between the two of us.”',
+          de: 'Klaus blickt langsam auf, ein wenig Anspannung weicht aus seinem Gesicht. „Du hast ruhigere Nerven als ich, {{playerName}}. Abgemacht – wenn wir es vor November wagen, bleibt es unter uns beiden.“',
+        },
+      ];
+    },
+    choices: [
+      {
+        id: 'cafe_decision_done',
+        text: {
+          en: 'Part quietly at the corner and walk home',
+          de: 'Euch an der Ecke still trennen und heimgehen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          advancePeriod: true,
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_ordinary: {
+    id: 'cafe_klaus_ordinary',
+    locationId: 'local_cafe',
+    time: '18:30',
+    timePeriod: 'evening',
+    paragraphs: [
+      {
+        en: 'You meet Klaus at the corner marble table in Café am Senefelderplatz over two small cups of hot chicory brew. Nobody rushes you; for an hour you trade depot complaints, laugh over Berlin football news, and watch the evening trams spark along Schönhauser Allee.',
+        de: 'Ihr trefft euch am Marmortisch im Café am Senefelderplatz bei zwei Tassen heißem Kaffee. Eine Stunde lang tauscht ihr Neuigkeiten aus dem Betrieb, lacht über Fußball und schaut den funkensprühenden Bahnen auf der Schönhauser Allee nach.',
+      },
+    ],
+    choices: [
+      {
+        id: 'cafe_ordinary_done',
+        text: {
+          en: 'Clap Klaus on the arm and head back to Dunckerstraße',
+          de: 'Dich von Klaus verabschieden und zur Dunckerstraße heimgehen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 3,
+          },
+          advancePeriod: true,
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  work_klaus_after_abandon: {
+    id: 'work_klaus_after_abandon',
+    locationId: 'workshop',
+    time: '12:50',
+    timePeriod: 'afternoon',
+    onEnterEffects: {
+      markEventTriggered: 'ev_work_klaus_after_abandon',
+      setFlags: { klaus_post_abandon_talked: true },
+    },
+    paragraphs: (state) => {
+      const pressured = Boolean(state.storyFlags.klaus_pressured);
+      const reassured = Boolean(state.storyFlags.klaus_reassured);
+      return [
+        {
+          en: 'The morning in Hall 3 passes under ordinary fluorescent hum, though your eyes cross Klaus’s bench at eight o’clock with quiet relief: he is standing there in his grease-spotted overalls, alive and unsearched.',
+          de: 'Der Morgen in Halle 3 vergeht unter dem gewohnten Summen der Röhren, doch dein Blick zu Klaus’ Werkbank trägt stille Erleichterung: Er steht dort im öligen Arbeitsanzug, unversehrt.',
+        },
+        pressured
+          ? {
+              en: 'At the midday whistle beside the tool crib, Klaus waits until Dieter steps outside. His voice drops low, rough with embarrassment. “I’m sorry I froze out there after how hard I talked earlier,” he says, staring at his boots. “Seeing you walk back instead of throwing your life away alone… I don’t know what I’d have lived with if you’d gone over and gotten shot.”',
+              de: 'Zur Mittagspause wartet Klaus am Werkzeuglager, bis wir allein sind. Seine Stimme klingt belegt vor Scham. „Es tut mir leid, dass ich da draußen eingeknickt bin“, sagt er leise. „Als du auch umgekehrt bist, statt allein ins Feuer zu laufen… ich weiß nicht, wie ich damit gelebt hätte, wenn dir etwas passiert wäre.“',
+            }
+          : reassured
+            ? {
+                en: 'At the midday break, Klaus pours half his lukewarm thermos into your tin cup and manages a tired, honest smile. “Didn’t expect to see both of us still sanding commutators today,” he whispers. “Thank you for not hating me out there at the tracks, {{playerName}}. Whatever comes next, you stayed a real friend.”',
+                de: 'In der Pause gießt Klaus dir die Hälfte seiner Thermoskanne ein und lächelt müde. „Ich hätte nicht gedacht, dass wir heute wieder hier stehen“, flüstert er. „Danke, dass du mich am Treffpunkt nicht verachtet hast, {{playerName}}. Du bist ein echter Freund geblieben.“',
+              }
+            : {
+                en: 'During the midday break, Klaus sits quietly beside you on the cable spool, looking drained but steadier. “Neither of us was built to be shot in the weeds,” he says softly. “I’m glad we both walked back before it was too late.”',
+                de: 'In der Pause setzt sich Klaus still neben dich auf die Kabeltrommel. „Keiner von uns ist dafür gemacht, im Unkraut erschossen zu werden“, sagt er leise. „Ich bin froh, dass wir beide rechtzeitig zurückgegangen sind.“',
+              },
+      ];
+    },
+    choices: [
+      {
+        id: 'klaus_after_abandon_forgive',
+        text: {
+          en: 'Put a hand on his shoulder—“You owed me nothing out there, Klaus. Let’s just get through the shift.”',
+          de: 'Ihm kurz auf die Schulter klopfen – „Du schuldest mir nichts, Klaus. Bringen wir einfach die Schicht herum.“',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 8,
+            addSharedInfo: ['klaus_reconciled_after_abandon'],
+          },
+          setPeriod: 'evening',
+          setTime: '18:15',
+          setLocation: 'apartment',
+        },
+      },
+      {
+        id: 'klaus_after_abandon_quiet',
+        text: {
+          en: 'Nod quietly—“What’s done is done. Keep your head down at work.”',
+          de: 'Ruhig nicken – „Vorbei ist vorbei. Halt im Werk den Kopf unten.“',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 2,
+          },
+          setPeriod: 'evening',
+          setTime: '18:15',
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  cafe_klaus_after_abandon: {
+    id: 'cafe_klaus_after_abandon',
+    locationId: 'local_cafe',
+    time: '18:35',
+    timePeriod: 'evening',
+    paragraphs: (state) => [
+      state.storyFlags.klaus_pressured
+        ? {
+            en: 'At Café am Senefelderplatz, an unspoken caution sits between you and Klaus at first—yet slowly, over hot chicory and football scores, the stiff weight lifts. Neither of you turned informant, neither broke trust in silence, and surviving that October night intact becomes a quiet bond of its own.',
+            de: 'Im Café am Senefelderplatz liegt anfangs noch eine leise Befangenheit zwischen euch – doch bei heißem Kaffee und Fußballnachrichten löst sich die Spannung. Niemand hat jemanden verraten, und das Überstehen jener Oktobernacht verbindet euch auf eigene Weise.',
+          }
+        : {
+            en: 'Klaus waves you over to your usual corner marble table at Senefelderplatz, sliding a plate of apple strudel between you without asking. Neither of you mentions the dark railway siding aloud; instead you talk about ordinary November days ahead—grateful that your friend is still across the table, alive and safe.',
+            de: 'Klaus winkt dich an euren gewohnten Ecktisch am Senefelderplatz und schiebt still ein Stück Apfelkuchen zwischen euch. Keiner spricht das dunkle Gütergleis aus – stattdessen redet ihr über den kommenden November, dankbar, dass der Freund noch gegenüber sitzt.',
+          },
+    ],
+    choices: [
+      {
+        id: 'cafe_after_abandon_leave',
+        text: {
+          en: 'Finish your coffee with Klaus and walk home',
+          de: 'Den Kaffee mit Klaus austrinken und heimgehen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          updateCharacterState: {
+            characterId: 'klaus',
+            trustDelta: 4,
+          },
+          advancePeriod: true,
+          setLocation: 'apartment',
+        },
+      },
+    ],
+  },
+
+  // =========================================================================
+  // ZIPLINE ESCAPE CAMPAIGN — ANNA'S SEVEN-LETTER STORYLINE
+  // =========================================================================
+  event_zipline_letter_1: {
+    id: 'event_zipline_letter_1',
+    locationId: 'apartment',
+    time: '07:05',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_letter_1',
+      setFlags: { zipline_hint_received: true },
+      recordCurrentDayFlags: ['zipline_last_letter_day'],
+      unlockLetters: ['anna_zipline_1'],
+      addJournalEntries: ['zipline_journal_hint'],
+      discoverAnnaFact: {
+        en: 'Bakes bruised apples with cinnamon in Ursula’s Charlottenburg kitchen and lines up jars neatly whenever restless.',
+        de: 'Bäckt in Ursulas Küche in Charlottenburg Bratäpfel mit Zimt und ordnet Vorratsgläser, wenn sie unruhig ist.',
+      },
+    },
+    paragraphs: [
+      {
+        en: 'In the morning stairwell, an envelope relayed through Potsdam waits behind the wooden slat of your letterbox. Upstairs beside the sink, you unfold Anna’s slanted script and smell faint cinnamon—she tells you cheerfully how Frau Kröger at the Savignyplatz bookshop gave her bruised crate apples to bake with Ursula.',
+        de: 'Unten im Hausflur liegt wieder ein über Potsdam weitergereichter Brief in deinem Kasten. Oben am Spülbecken entfaltest du Annas Handschrift: Sie erzählt heiter, wie Frau Kröger aus der Buchhandlung ihr Fallobst-Äpfel schenkte, die sie mit Ursula gebacken hat.',
+      },
+      {
+        en: 'Near the bottom of the page, her tone turns thoughtful. West Berlin newspapers have been filled with accounts of strange, desperate border crossings as brick walls replace wire. “If they shut every gate on the ground,” she writes quietly, “won’t people eventually have to look for paths no one has thought to watch yet?”',
+        de: 'Am unteren Rand wird ihr Ton nachdenklicher. Die West-Berliner Zeitungen seien voll von Berichten über ungewöhnliche Fluchtversuche, da nun überall Ziegel den Stacheldraht ersetzen. „Wenn unten jedes Tor zugeht“, schreibt sie still, „müssen Menschen irgendwann Wege finden, an die noch niemand denkt.“',
+      },
+    ],
+    choices: [
+      {
+        id: 'zipline_l1_ack',
+        text: {
+          en: 'Fold Anna’s letter carefully and keep her quiet remark in mind',
+          de: 'Annas Brief sorgsam verwahren und ihren stillen Gedanken im Kopf behalten',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_1'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_letter_2: {
+    id: 'event_zipline_letter_2',
+    locationId: 'apartment',
+    time: '07:10',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_letter_2',
+      setFlags: { zipline_idea_revealed: true },
+      recordCurrentDayFlags: ['zipline_last_letter_day'],
+      unlockLetters: ['anna_zipline_2'],
+      addJournalEntries: ['zipline_journal_idea'],
+      discoverAnnaFact: {
+        en: 'Still laughs about the winter evening your umbrella snapped open at Köpenick station and prefers thinking out loud with you before acting.',
+        de: 'Lacht noch immer über jenen Winterabend am Bahnhof Köpenick und denkt schwierige Einfälle lieber offen mit dir durch.',
+      },
+    },
+    paragraphs: [
+      {
+        en: 'A thicker letter from Charlottenburg awaits beside the morning milk bottles. Anna begins with ordinary humor—Ursula dragged her to a Saturday matinee where a dropped umbrella reminded her of Köpenick station two winters ago—before her ink grows smaller and more deliberate.',
+        de: 'Ein etwas dickerer Brief aus Charlottenburg liegt morgens neben den leeren Milchflaschen. Anna beginnt mit einem Lachen über eine Kinovorstellung am Samstag und euren alten Schirm in Köpenick – doch dann wird ihre Schrift kleiner und gesammelter.',
+      },
+      {
+        en: 'Walking past narrow border stretches where tall old storage gables face across water and wire, an unconventional idea came into her own head: stretching a taut cable—a rooftop zipline—high above the patrol line in the dark. She stresses she has committed to nothing and drawn nobody in yet; she simply refuses to keep such a thought from you without hearing how you feel.',
+        de: 'Als sie an schmalen Grenzabschnitten vorbeiging, wo hohe alte Speicher über dem Wasser fast einander gegenüberstehen, kam ihr selbst ein verwegener Gedanke: nachts hoch über den Streifen ein straffes Seil zu spannen – eine Seilbahn zwischen zwei hohen Gebäuden. Sie betont ausdrücklich, dass noch nichts beschlossen ist; sie will erst wissen, wie du dazu stehst.',
+      },
+    ],
+    choices: [
+      {
+        id: 'zipline_l2_encourage',
+        text: {
+          en: 'Encourage Anna — tell her she isn’t foolish and you trust her to look quietly into it',
+          de: 'Anna ermutigen – ihr schreiben, das sei nicht verrückt, und ihr Vertrauen aussprechen',
+        },
+        hint: {
+          en: 'Anna continues developing the idea',
+          de: 'Anna verfolgt und prüft den Gedanken weiter',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_2'],
+          setFlags: {
+            zipline_encouraged: true,
+            zipline_developing: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          unlockLetters: ['player_zipline_l2_encourage'],
+        },
+      },
+      {
+        id: 'zipline_l2_concern',
+        text: {
+          en: 'Express concern — warn her gently how frightening heights and patrols would be for her',
+          de: 'Sorge äußern – ihr behutsam schreiben, wie sehr dir Höhe und Streifen Angst machen',
+        },
+        hint: {
+          en: 'Anna pauses in uncertainty; you can revisit this together later',
+          de: 'Anna wird unsicher, gibt aber noch nicht sofort auf; späteres Gespräch folgt',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_2'],
+          setFlags: {
+            zipline_concern_expressed: true,
+            zipline_uncertain: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          unlockLetters: ['player_zipline_l2_concern'],
+          addJournalEntries: ['zipline_journal_concern'],
+        },
+      },
+      {
+        id: 'zipline_l2_reject',
+        text: {
+          en: 'Tell Anna not to get involved — ask her plainly to drop the zipline idea completely',
+          de: 'Anna bitten, sich nicht hineinzuziehen – den Seilbahn-Gedanken ganz fallen zu lassen',
+        },
+        hint: {
+          en: 'Permanently closes the Zipline Escape path for this playthrough',
+          de: 'Schließt den Seilbahn-Fluchtweg für diesen Spieldurchgang endgültig',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_2'],
+          setFlags: {
+            zipline_rejected_idea: true,
+            zipline_closed_permanently: true,
+            zipline_developing: false,
+            anna_high_wire_declined: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          markMissedOpportunity: 'route_high_wire',
+          unlockLetters: ['player_zipline_l2_reject'],
+          addJournalEntries: ['zipline_journal_closed'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_rejected_reply: {
+    id: 'event_zipline_rejected_reply',
+    locationId: 'apartment',
+    time: '07:05',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_rejected_reply',
+      setFlags: { zipline_rejection_acknowledged: true },
+      unlockLetters: ['anna_zipline_closure_respect'],
+    },
+    paragraphs: [
+      {
+        en: 'A plain envelope from Charlottenburg rests inside the stairwell box. Anna writes honestly that reading your refusal hurt for an hour because part of her wanted so badly to build a bridge toward you with her own two hands.',
+        de: 'Ein schlichter Umschlag aus Charlottenburg liegt im Briefkasten. Anna schreibt ehrlich, dass deine Ablehnung im ersten Moment schmerzte, weil ein Teil von ihr gehofft hatte, dir aus eigener Kraft entgegenzukommen.',
+      },
+      {
+        en: '“Still, I asked for your honest answer, and I respect your wish completely,” she continues. She has torn the roof sketches out of her notebook and put the zipline away for good—promising never to act behind your back. Below that, she shares ordinary bookshop news and asks you to keep writing.',
+        de: '„Aber ich habe dich um deine ehrliche Antwort gebeten, und ich respektiere deinen Wunsch vollständig“, schreibt sie weiter. Sie hat die Skizzen entfernt und den Gedanken endgültig begraben – sie würde niemals heimlich gegen deinen Willen handeln. Darunter erzählt sie warm vom Buchladen und bittet dich, weiter zu schreiben.',
+      },
+    ],
+    choices: [
+      {
+        id: 'zipline_closed_ack',
+        text: {
+          en: 'Hold her letter close, grateful for her honesty and care',
+          de: 'Ihren Brief dankbar für ihre Offenheit und Verbundenheit verwahren',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_closure_respect'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_concern_followup: {
+    id: 'event_zipline_concern_followup',
+    locationId: 'apartment',
+    time: '07:10',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_concern_followup',
+      unlockLetters: ['anna_zipline_concern_followup'],
+    },
+    paragraphs: [
+      {
+        en: 'Several days after you expressed your worry, another relayed note from Anna arrives. You can feel her hesitation right across the paper: she admits she lay awake half the night agreeing with you that rooftop heights and searchlights are madness—only to look at fresh border bricklaying in the morning and ache at doing nothing.',
+        de: 'Einige Tage nach deinem besorgten Brief liegt wieder Post von Anna bereit. Ihre Unsicherheit ist in jeder Zeile spürbar: Nachts gebe sie dir völlig recht, dass dunkle Dächer und Scheinwerfer Wahnsinn seien – morgens beim Anblick neuer Grenzmauern schmerze es sie jedoch, tatenlos zu warten.',
+      },
+      {
+        en: 'She has held off touching anything further until hearing from you one more time: “Tell me plainly now—should I keep checking whether this could ever be built safely, or should I put it away forever?”',
+        de: 'Bisher hat sie nichts weiter unternommen, sondern wartet auf dein klares Wort: „Sag mir jetzt offen – soll ich vorsichtig weiterprüfen, ob daraus etwas Sicheres werden könnte, oder soll ich den Gedanken für immer begraben?“',
+      },
+    ],
+    choices: [
+      {
+        id: 'zipline_concern_continue',
+        text: {
+          en: 'Encourage her to look carefully into it — promise to walk forward together with open eyes',
+          de: 'Sie ermutigen, behutsam weiterzuprüfen – und versprechen, alles gemeinsam abzuwägen',
+        },
+        hint: {
+          en: 'Anna resumes cautious planning (Letters 3–7 remain open)',
+          de: 'Anna prüft das Vorhaben weiter; die Briefreihe wird fortgesetzt',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_concern_followup'],
+          setFlags: {
+            zipline_concern_revisit_done: true,
+            zipline_encouraged: true,
+            zipline_developing: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          unlockLetters: ['player_zipline_revisit_encourage'],
+        },
+      },
+      {
+        id: 'zipline_concern_stop',
+        text: {
+          en: 'Tell her to stop — the risk to both of you is simply too high',
+          de: 'Ihr sagen, sie soll aufhören – die Gefahr für euch beide ist zu groß',
+        },
+        hint: {
+          en: 'Permanently closes the Zipline Escape path for this playthrough',
+          de: 'Schließt den Seilbahn-Fluchtweg für diesen Spieldurchgang endgültig',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_concern_followup'],
+          setFlags: {
+            zipline_concern_revisit_done: true,
+            zipline_rejected_idea: true,
+            zipline_closed_permanently: true,
+            zipline_developing: false,
+            anna_high_wire_declined: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          markMissedOpportunity: 'route_high_wire',
+          unlockLetters: ['player_zipline_revisit_stop'],
+          addJournalEntries: ['zipline_journal_closed'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_letter_3: {
+    id: 'event_zipline_letter_3',
+    locationId: 'apartment',
+    time: '07:05',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_letter_3',
+      setFlags: { zipline_plan_concrete: true },
+      recordCurrentDayFlags: ['zipline_last_letter_day'],
+      unlockLetters: ['anna_zipline_3'],
+      addJournalEntries: ['zipline_journal_plan'],
+      addRumors: ['rumor_high_wire_span'],
+      updateRoute: {
+        routeId: 'high_wire',
+        discovered: true,
+        addCharacter: 'anna',
+        addEvent: 'zipline_plan_started',
+      },
+    },
+    paragraphs: [
+      {
+        en: 'An unsealed envelope slipped past postal inspectors arrives from Charlottenburg. Reading between Anna’s bright story about Ursula buying a loud green flea-market teapot, it suddenly hits you how serious she has become: after closing the bookshop, Anna walked three quiet stretches along the canal carrying her sketchbook as cover, measuring upper-story heights and streetlamp blind spots.',
+        de: 'Ein unfrankierter Umschlag aus Charlottenburg erreicht dich am Morgen. Zwischen Annas heiterer Erzählung über Ursulas schrillgrüne Trödelmarkt-Teekanne merkst du plötzlich, wie ernst es ihr geworden ist: Nach Ladenschluss ging sie mit ihrem Skizzenbuch drei ruhige Kanalabschnitte ab und hielt Höhen und Laternen-Schatten fest.',
+      },
+      {
+        en: 'This is no passing daydream any longer—she is systematically thinking through distances, trustworthy relay contacts, and whether quiet hands on either side could make a rooftop line hold.',
+        de: 'Das ist kein bloßer Einfall mehr – sie prüft systematisch Abstände, verlässliche Kontakte und wie aus ihrem Entwurf ein tragfähiger Weg werden könnte.',
+      },
+    ],
+    choices: [
+      {
+        id: 'zipline_l3_ack',
+        text: {
+          en: 'Hide her letter carefully and carry the weight of her resolve into the day',
+          de: 'Den Brief sicher verwahren und an ihre Entschlossenheit denken',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_3'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_letter_4: {
+    id: 'event_zipline_letter_4',
+    locationId: 'apartment',
+    time: '07:05',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_letter_4',
+      setFlags: { zipline_progress_received: true },
+      recordCurrentDayFlags: ['zipline_last_letter_day'],
+      unlockLetters: ['anna_zipline_4'],
+      addJournalEntries: ['zipline_journal_progress'],
+      discoverAnnaFact: {
+        en: 'Spends late hours studying mechanical tension tables in the library back corner between shifts at the Savignyplatz bookshop.',
+        de: 'Studiert zwischen den Schichten im Buchladen alte Handbücher über Seilspannung und Tragkraft.',
+      },
+    },
+    paragraphs: [
+      {
+        en: 'Through parcel post from Potsdam comes Anna’s fourth update—stained slightly along one corner where an autumn downpour soaked two sketch pages under a Charlottenburg awning. Twice this week she ran into fresh padlocks on storage courtyards, yet she managed to check another upper annex and read mechanical manuals on rope tension until her eyes ached.',
+        de: 'Über ein Päckchen aus Potsdam trifft Annas nächster Brief ein – an einer Ecke leicht gewellt von einem Platzregen, der ihr zwei Skizzenblätter verdarb. Zweimal stand sie vor neuen Vorhängeschlössern, konnte aber dennoch einen anderen Speicherflügel prüfen und alte Handbücher über Tragkraft wälzen.',
+      },
+      {
+        en: 'Mixed right beside the strain is Anna’s warmth: she laughs about a gentleman at Frau Kröger’s shop mistaking a botanical atlas for a cookbook, adding softly that she cannot stand letting concrete turn their whole youth into separate halves.',
+        de: 'Zwischen all der Mühe blitzt Annas Wärme auf: Sie erzählt lachend von einem Kunden, der einen Pflanzenatlas für ein Kochbuch hielt, und fügt still hinzu, dass sie nicht zusehen will, wie Beton eure Jugend trennt.',
+      },
+    ],
+    choices: [
+      {
+        id: 'zipline_l4_ack',
+        text: {
+          en: 'Read it once more before work and fold it gently inside your coat',
+          de: 'Die Zeilen noch einmal lesen und behutsam einstecken',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_4'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_letter_5: {
+    id: 'event_zipline_letter_5',
+    locationId: 'apartment',
+    time: '07:10',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_letter_5',
+      unlockLetters: ['anna_zipline_5'],
+      addJournalEntries: ['zipline_journal_doubts'],
+    },
+    paragraphs: [
+      {
+        en: 'Written in soft pencil after midnight, Anna’s next letter feels raw and unguarded. After weeks of walking back alleys, checking gear, and pushing past locked doors, the reality of what she is building hit her in the dark: if anything goes wrong high off the ground, it will have been her own plan that sent you up there.',
+        de: 'Mit weichem Bleistift nach Mitternacht geschrieben, klingt Annas nächster Brief ungewöhnlich offen und verletzlich. Nach Wochen des Planens traf sie nachts der Gedanke mit voller Wucht: Wenn oben in der Dunkelheit etwas schiefgeht, war es ihr eigener Plan, der dich dorthin geschickt hat.',
+      },
+      {
+        en: '“I want to be beside you more than anything in this world—never doubt that,” she writes. “Yet loving you makes me terrified of becoming reckless on your behalf. Tell me honestly how you feel now.”',
+        de: '„Ich will mehr als alles andere bei dir sein – daran darfst du nie zweifeln“, schreibt sie. „Doch gerade weil ich dich liebe, fürchte ich mich davor, aus Sehnsucht leichtsinnig zu werden. Sag mir ehrlich, wie es dir damit geht.“',
+      },
+    ],
+    choices: [
+      {
+        id: 'zipline_l5_supportive',
+        text: {
+          en: 'Respond supportively — reassure her every choice is yours too and steady her nerve',
+          de: 'Unterstützend antworten – ihr versichern, dass ihr das gemeinsam tragt, und ihr Mut machen',
+        },
+        hint: {
+          en: 'Calms Anna’s fear; she feels steadier moving toward the final window',
+          de: 'Beruhigt Annas Sorge und stärkt ihre Zuversicht',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_5'],
+          setFlags: {
+            zipline_doubts_received: true,
+            zipline_doubts_response: 'supportive',
+            zipline_confident: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          unlockLetters: ['player_zipline_l5_supportive'],
+        },
+      },
+      {
+        id: 'zipline_l5_concerned',
+        text: {
+          en: 'Express honest concern — admit the danger frightens you too and urge extreme caution',
+          de: 'Offene Sorge teilen – zugeben, dass die Gefahr auch dir Angst macht, und zur Vorsicht mahnen',
+        },
+        hint: {
+          en: 'Keeps Anna extra cautious and anxious about every step ahead',
+          de: 'Hält Anna besonders vorsichtig und angespannt vor den nächsten Schritten',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_5'],
+          setFlags: {
+            zipline_doubts_received: true,
+            zipline_doubts_response: 'concerned',
+            zipline_uncertain: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          unlockLetters: ['player_zipline_l5_concerned'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_letter_6: {
+    id: 'event_zipline_letter_6',
+    locationId: 'apartment',
+    time: '07:10',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_letter_6',
+      unlockLetters: ['anna_zipline_6'],
+    },
+    paragraphs: (state) => {
+      const cautious = state.storyFlags.zipline_doubts_response === 'concerned';
+      return [
+        cautious
+          ? {
+              en: 'A hand-carried slip arrives with crisp October chill clinging to the paper. Reading it, you feel how carefully Anna weighed your earlier fear: she promises not to take a blind step—yet tells you softly that the pieces on the western side have actually come together.',
+              de: 'Ein vertraulicher Zettel erreicht dich im kalten Oktobermorgen. Du spürst, wie ernst Anna deine frühere Vorsicht genommen hat – und doch schreibt sie dir klopfenden Herzens, dass sich auf der westlichen Seite nun tatsächlich alle Stücke gefügt haben.',
+            }
+          : {
+              en: 'A hand-carried slip arrives from Charlottenburg with a quiet urgency unlike any earlier letter. Bolstered by your steadiness, Anna reports that the final practical hurdles fell into place: an accessible upper loft overlooking a narrow border stretch, heavy line and harness tucked safely away, and a brief late-night patrol interval.',
+              de: 'Ein vertraulicher Zettel aus Charlottenburg trägt eine spürbare Entschlossenheit. Gestärkt durch deinen Zuspruch berichtet Anna, dass sich nun alle Stücke gefügt haben: ein ruhiger oberer Speicher gegenüber einer schmalen Grenzstelle, sicheres Seil- und Gurtzeug und eine späte Pause der Streifen.',
+            },
+        {
+          en: 'Before she commits anyone to final preparations on the night crossing, she stops at the threshold and places the irreversible choice between you: should she make this zipline opportunity ready before winter frost sets in, or say no right now and close the door for good?',
+          de: 'Bevor sie alles unumkehrbar für eine Nacht vor dem ersten Frost einleitet, legt sie die Entscheidung in eure gemeinsamen Hände: Soll sie die Seilbahn-Gelegenheit jetzt fertig vorbereiten – oder soll sie alles endgültig beenden?',
+        },
+      ];
+    },
+    choices: [
+      {
+        id: 'zipline_l6_accept',
+        text: {
+          en: 'Accept the opportunity — tell Anna to finalize preparations and send word when ready',
+          de: 'Die Gelegenheit annehmen – Anna schreiben, sie soll alles für die Nacht vorbereiten',
+        },
+        hint: {
+          en: 'Advances toward Anna’s final letter and opens the Zipline Escape',
+          de: 'Führt zu Annas letztem Brief und öffnet den Seilbahn-Fluchtweg',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_6'],
+          setFlags: {
+            zipline_opportunity_proposed: true,
+            zipline_opportunity_accepted: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          unlockLetters: ['player_zipline_l6_accept'],
+          addJournalEntries: ['zipline_journal_opportunity_accepted'],
+        },
+      },
+      {
+        id: 'zipline_l6_decline',
+        text: {
+          en: 'Decline the opportunity — tell Anna not to set it in motion and close the plan for good',
+          de: 'Die Gelegenheit ablehnen – Anna bitten, den Plan endgültig abzubrechen',
+        },
+        hint: {
+          en: 'Permanently closes the Zipline Escape for this playthrough; cannot be reopened',
+          de: 'Schließt den Seilbahn-Fluchtweg dauerhaft für diesen Durchgang; nicht umkehrbar',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_6'],
+          setFlags: {
+            zipline_opportunity_proposed: true,
+            zipline_opportunity_declined: true,
+            zipline_closed_permanently: true,
+            zipline_developing: false,
+            anna_high_wire_declined: true,
+          },
+          recordCurrentDayFlags: ['zipline_last_letter_day'],
+          markMissedOpportunity: 'route_high_wire',
+          unlockLetters: ['player_zipline_l6_decline'],
+          addJournalEntries: ['zipline_journal_closed'],
+        },
+      },
+    ],
+  },
+
+  event_zipline_letter_7: {
+    id: 'event_zipline_letter_7',
+    locationId: 'apartment',
+    time: '07:05',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_zipline_letter_7',
+      setFlags: {
+        zipline_final_letter_received: true,
+        anna_high_wire_agreed: true,
+      },
+      setAnnaFlags: { anna_high_wire_agreed: true },
+      recordCurrentDayFlags: ['zipline_last_letter_day'],
+      unlockLetters: ['anna_zipline_7'],
+      addJournalEntries: ['zipline_journal_ready'],
+      upgradeRumor: { id: 'rumor_high_wire_agreed', reliability: 'confirmed' },
+      discoverAnnaFact: {
+        en: 'Completed every preparation on the western side for the zipline crossing and stands ready to guide you across with two slow pocket-lamp flashes.',
+        de: 'Hat auf westlicher Seite alles für die Seilbahn-Überquerung vorbereitet und wartet auf das gemeinsame Zeichen mit zwei ruhigen Lichtblinken.',
+      },
+      updateRoute: {
+        routeId: 'high_wire',
+        discovered: true,
+        trustEstablished: true,
+        available: true,
+        addCharacter: 'anna',
+        addEvent: 'zipline_final_letter_ready',
+      },
+    },
+    paragraphs: (state) => {
+      const cautious = state.storyFlags.zipline_doubts_response === 'concerned';
+      return [
+        {
+          en: 'Through Aunt Hannelore’s morning parcel comes the seventh and final slip—written fast and crooked from trembling hands. Everything on Anna’s side is now in place.',
+          de: 'In einem Morgenpäckchen über Tante Hannelore liegt der siebte und letzte Zettel – hastig und mit zitternder Hand geschrieben. Auf Annas Seite ist nun alles bereit.',
+        },
+        cautious
+          ? {
+              en: 'Even though fear still lingers in her margin notes, her excitement at seeing you again breaks cleanly through: she reminds you of your old joke about arguing over Streuselkuchen when you are grey, and begs you to wait strictly for her two pocket-lamp flashes before trusting the night air.',
+              de: 'Auch wenn am Rand noch ehrliche Angst mitschwingt, bricht ihre Freude auf das Wiedersehen durch: Sie erinnert an euren alten Scherz über Streuselkuchen und bittet dich eindringlich, vor dem ersten Schritt auf ihre zwei ruhigen Lichtzeichen zu warten.',
+            }
+          : {
+              en: 'Half terrified and half so relieved she says she could laugh aloud in Savignyplatz, Anna writes that she will stand right across the water waiting to pull you onto solid stone—so long as you promise to wait strictly for her two slow flashes before moving.',
+              de: 'Halb verängstigt und halb vor Erleichterung so leicht, dass sie auf dem Savignyplatz laut hätte lachen können, schreibt Anna, sie stehe direkt jenseits des Wassers bereit – sobald du auf ihre zwei ruhigen Lichtzeichen wartest.',
+            },
+      ];
+    },
+    choices: [
+      {
+        id: 'zipline_l7_ack',
+        text: {
+          en: 'Keep Anna’s final letter over your heart—the Zipline Escape is now open',
+          de: 'Annas letzten Brief nah am Herzen verwahren – der Seilbahn-Weg steht nun offen',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          markLettersRead: ['anna_zipline_7'],
+        },
+      },
+    ],
+  },
+
+  ...TUNNEL_NODES,
+  ...CAR_SMUGGLING_NODES,
   ...CAMPAIGN_NODES,
 };

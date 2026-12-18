@@ -35,19 +35,27 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
     paragraphs: (state) => {
       const strong = hasStrongAnnaBond(state);
       const dieterWarned = Boolean(state.storyFlags.camp_a_dieter_farewell);
+      const aloneFromKlaus = Boolean(state.storyFlags.chose_continue_alone);
+      const secondParagraph = aloneFromKlaus
+        ? {
+            en: 'In a small West Berlin police precinct you empty your pockets onto scarred oak: your blue Personalausweis, three East marks, and Anna’s worn photograph. You think silently of Klaus Richter walking back through the Prenzlauer Berg fog—hoping he made it home unseen before morning shift.',
+            de: 'In einem kleinen West-Berliner Polizeirevier legst du deinen blauen Personalausweis, drei Ostmark und Annas abgegriffenes Foto auf den Tisch. Still denkst du an Klaus Richter, der im Nebel nach Prenzlauer Berg zurückging – und hoffst, er hat seine Wohnung rechtzeitig erreicht.',
+          }
+        : {
+            en: dieterWarned
+              ? 'In a small West Berlin police precinct you empty your pockets onto scarred oak: your blue Personalausweis, three East marks, and Anna’s worn photograph. You think briefly of Dieter König sitting at the Treptow bench tomorrow morning, pretending to know nothing.'
+              : 'In a warm West Berlin reception station, a clerk pushes a tin cup of hot tea across the desk while verifying your Personalausweis and Anna’s Charlottenburg address.',
+            de: dieterWarned
+              ? 'In einem kleinen West-Berliner Polizeirevier legst du deinen blauen Personalausweis, drei Ostmark und Annas abgegriffenes Foto auf den Tisch. Kurz denkst du an Dieter König, der morgen früh im Werk Treptow sitzen und schweigen wird.'
+              : 'In einer warmen Aufnahmestelle schiebt dir ein Beamter eine Tasse heißen Tee über den Tisch, während er deinen Ausweis und Annas Adresse in Charlottenburg prüft.',
+          };
+
       return [
         {
           en: 'You hit wet cinder ballast on the western side with both palms scraped raw, rolling into elderbrush beneath an unlit railway embankment as the distant patrol’s footsteps recede behind the brick boundary wall. Seconds later, Hannes Kroll’s boots drop beside you—breathing raggedly, grinning once in the dark before waving you toward a lit Reinickendorf streetlamp.',
           de: 'Du landest mit aufgeschürften Handflächen im feuchten Schlackenschotter auf der westlichen Seite, rollst unter Holunderbüsche am dunklen Bahndamm, während die Schritte der Streife hinter der Mauer verklingen. Sekunden später landet Hannes Kroll neben dir, atmet schwer und winkt dich schweigend in Richtung einer beleuchteten Straßenlaterne in Reinickendorf.',
         },
-        {
-          en: dieterWarned
-            ? 'In a small West Berlin police precinct you empty your pockets onto scarred oak: your blue Personalausweis, three East marks, and Anna’s worn photograph. You think briefly of Dieter König sitting at the Treptow bench tomorrow morning, pretending to know nothing.'
-            : 'In a warm West Berlin reception station, a clerk pushes a tin cup of hot tea across the desk while verifying your Personalausweis and Anna’s Charlottenburg address.',
-          de: dieterWarned
-            ? 'In einem kleinen West-Berliner Polizeirevier legst du deinen blauen Personalausweis, drei Ostmark und Annas abgegriffenes Foto auf den Tisch. Kurz denkst du an Dieter König, der morgen früh im Werk Treptow sitzen und schweigen wird.'
-            : 'In einer warmen Aufnahmestelle schiebt dir ein Beamter eine Tasse heißen Tee über den Tisch, während er deinen Ausweis und Annas Adresse in Charlottenburg prüft.',
-        },
+        secondParagraph,
         strong
           ? {
               en: 'Before dawn, Anna arrives breathless at the reception stairs in Ursula’s borrowed coat, hair damp from fog. When she sees your scraped hands, she does not ask how you crossed—she simply presses her forehead against your shoulder until your heartbeat slows.',
@@ -114,12 +122,16 @@ export const ENDINGS: Record<EndingId, EndingDefinition> = {
         de: 'Du drückst dich flach an die Böschung, hebst die leeren Hände, als drei Grenzpolizisten die Gleise umstellen. Sie nehmen dir Taschenuhr, Personalausweis und Annas Foto aus der Innentasche und führen dich unter knappen Befehlen ab.',
       },
       {
-        en: state.storyFlags.camp_a_protected_hannes
-          ? 'In the grey interrogation room, you insist you walked the Pankow tracks alone from memory. Weeks later, through Aunt Hannelore’s hushed word to Charlottenburg, Anna learns why your letters stopped—and refuses to move away from Berlin while you remain behind prison walls.'
-          : 'In the grey interrogation room, fluorescent tubes hum until morning while a stenographer records every shift and address you ever kept. Months of imprisonment follow before Aunt Hannelore finally manages to send Anna word of your sentence.',
-        de: state.storyFlags.camp_a_protected_hannes
-          ? 'Im grauen Verhörraum bleibst du dabei, das Gleis allein aufgesucht zu haben. Wochen später erfährt Anna über Tante Hannelore, warum keine Briefe mehr kamen – und weigert sich, Berlin zu verlassen, solange du in Haft sitzt.'
-          : 'Im grauen Verhörraum surren die Leuchtstoffröhren bis zum Morgen, während jede Adresse protokolliert wird. Lange Monate Haft folgen, bis Tante Hannelore Anna endlich Nachricht schicken kann.',
+        en: state.storyFlags.chose_continue_alone
+          ? 'In the grey interrogation room, you mention no names—neither Klaus Richter’s nor anyone else’s—insisting you walked the Pankow tracks entirely alone. Weeks later, through Aunt Hannelore’s hushed word to Charlottenburg, Anna learns why your letters stopped—and refuses to leave Berlin while you remain behind prison walls.'
+          : state.storyFlags.camp_a_protected_hannes
+            ? 'In the grey interrogation room, you insist you walked the Pankow tracks alone from memory. Weeks later, through Aunt Hannelore’s hushed word to Charlottenburg, Anna learns why your letters stopped—and refuses to move away from Berlin while you remain behind prison walls.'
+            : 'In the grey interrogation room, fluorescent tubes hum until morning while a stenographer records every shift and address you ever kept. Months of imprisonment follow before Aunt Hannelore finally manages to send Anna word of your sentence.',
+        de: state.storyFlags.chose_continue_alone
+          ? 'Im grauen Verhörraum nennst du keinen einzigen Namen – weder Klaus Richter noch sonst jemanden – und bleibst dabei, allein zu den Gleisen gegangen zu sein. Wochen später erfährt Anna über Tante Hannelore, warum keine Briefe mehr kamen – und weigert sich, Berlin zu verlassen, solange du in Haft sitzt.'
+          : state.storyFlags.camp_a_protected_hannes
+            ? 'Im grauen Verhörraum bleibst du dabei, das Gleis allein aufgesucht zu haben. Wochen später erfährt Anna über Tante Hannelore, warum keine Briefe mehr kamen – und weigert sich, Berlin zu verlassen, solange du in Haft sitzt.'
+            : 'Im grauen Verhörraum surren die Leuchtstoffröhren bis zum Morgen, während jede Adresse protokolliert wird. Lange Monate Haft folgen, bis Tante Hannelore Anna endlich Nachricht schicken kann.',
       },
     ],
     voiceLines: () => [

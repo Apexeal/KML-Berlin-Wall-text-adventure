@@ -28,6 +28,8 @@ import {
 } from './engine/soundtrackManager';
 import {
   deleteSlot,
+  exportSaveToJson,
+  hasAnySavedProgress,
   listSaveSlots,
   loadAutosave,
   loadFromSlot,
@@ -35,6 +37,7 @@ import {
   saveAutosave,
   saveSettings,
   saveToSlot,
+  syncSaveStorageFromIndexedDB,
 } from './engine/saveManager';
 import {
   advanceStoryNode,
@@ -162,6 +165,18 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    let active = true;
+    void syncSaveStorageFromIndexedDB().then(({ autosave, slots }) => {
+      if (!active) return;
+      setAutosaveMeta(autosave);
+      setSaveSlots(slots);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (gameState) {
       saveAutosave(gameState);
       setAutosaveMeta({ savedAt: new Date().toISOString(), state: gameState });
@@ -253,6 +268,37 @@ export default function App() {
     setSaveSlots(listSaveSlots());
     setGameState(null);
   }, []);
+
+  const handleExportSave = useCallback(() => {
+    if (!gameState) return;
+    const { filename, jsonText } = exportSaveToJson(gameState);
+    const blob = new Blob([jsonText], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, [gameState]);
+
+  const handleImportSave = useCallback(
+    (importedState: GameState) => {
+      voiceAudioManager.stop();
+      const nextState: GameState = { ...importedState, language };
+      saveAutosave(nextState);
+      setAutosaveMeta({ savedAt: new Date().toISOString(), state: nextState });
+      setPrototypeMode(false);
+      setActiveSection('story');
+      setPendingChoice(null);
+      setTypingComplete(reducedMotion);
+      setSettingsOpen(false);
+      setDossierOpen(false);
+      setGameState(nextState);
+    },
+    [language, reducedMotion]
+  );
 
   const handleTogglePrototypeMode = useCallback(() => {
     setPendingChoice(null);
@@ -471,6 +517,7 @@ export default function App() {
         onContinueAutosave={handleContinueAutosave}
         onLoadSlot={handleLoadSlot}
         onStartPrototype={handleStartPrototype}
+        onImportSave={handleImportSave}
       />
     );
   }
@@ -892,6 +939,10 @@ export default function App() {
         onReturnToTitle={handleReturnToTitle}
         prototypeMode={prototypeMode}
         onTogglePrototypeMode={handleTogglePrototypeMode}
+        canExportSave={!prototypeMode && Boolean(gameState)}
+        hasExistingProgress={hasAnySavedProgress() || (!prototypeMode && Boolean(gameState))}
+        onExportSave={handleExportSave}
+        onImportSave={handleImportSave}
       />
     </div>
   );

@@ -1,4 +1,16 @@
 import { StoryEventDefinition } from '../types/game';
+import {
+  getTunnelWaitStatus,
+  hasFriedrichFriendship,
+  isFriedrichAvailableNow,
+  isMichaelTunnelConfirmed,
+} from '../engine/tunnelHelpers';
+import {
+  canReopenGarageKlausOffer,
+  getCarSmugglingWaitStatus,
+  hasGarageKlausFriendship,
+  isGarageKlausAvailableNow,
+} from '../engine/carSmugglingHelpers';
 
 /**
  * Data-driven story event registry.
@@ -30,6 +42,16 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     targetNodeId: 'event_sept1_rent',
   },
   {
+    id: 'ev_schumann_radio_broadcast',
+    context: 'wake',
+    oneTime: true,
+    priority: 97,
+    condition: {
+      minDay: 3, // August 29 onward
+    },
+    targetNodeId: 'event_schumann_broadcast',
+  },
+  {
     id: 'ev_authority_home_visit',
     context: 'wake',
     oneTime: true,
@@ -41,6 +63,18 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
         (s.officialAttention >= 24 && s.behaviorPatterns.lateCurfewCount >= 1),
     },
     targetNodeId: 'event_authority_doorstep',
+  },
+  {
+    id: 'ev_oct_klaus_decision',
+    context: 'wake',
+    oneTime: true,
+    priority: 86,
+    condition: {
+      minDay: 42, // Early-mid October as the border hardens
+      hasFlags: { klaus_wants_escape: true },
+      notFlags: ['klaus_stage5_resolved'],
+    },
+    targetNodeId: 'event_oct_klaus_decision',
   },
   {
     id: 'ev_historical_sept5_evictions',
@@ -119,6 +153,229 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     targetNodeId: 'event_delayed_mail_misunderstanding',
   },
   {
+    id: 'ev_zipline_letter_1',
+    context: 'wake',
+    oneTime: true,
+    priority: 84,
+    condition: {
+      minDay: 8, // Early September: Letter 1 — The Hint
+      notFlags: ['zipline_hint_received'],
+    },
+    targetNodeId: 'event_zipline_letter_1',
+  },
+  {
+    id: 'ev_zipline_letter_2',
+    context: 'wake',
+    oneTime: true,
+    priority: 84,
+    condition: {
+      minDay: 15, // Letter 2 — The Idea (spaced >= 6 days after Letter 1)
+      hasFlags: { zipline_hint_received: true },
+      notFlags: ['zipline_idea_revealed'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+    },
+    targetNodeId: 'event_zipline_letter_2',
+  },
+  {
+    id: 'ev_zipline_rejected_reply',
+    context: 'wake',
+    oneTime: true,
+    priority: 83,
+    condition: {
+      minDay: 19, // Path C closure acknowledgment (no Letters 3-7)
+      hasFlags: { zipline_rejected_idea: true, zipline_closed_permanently: true },
+      notFlags: ['zipline_rejection_acknowledged'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 4,
+    },
+    targetNodeId: 'event_zipline_rejected_reply',
+  },
+  {
+    id: 'ev_zipline_concern_followup',
+    context: 'wake',
+    oneTime: true,
+    priority: 84,
+    condition: {
+      minDay: 21, // Path B follow-up after expressing concern
+      hasFlags: { zipline_concern_expressed: true },
+      notFlags: ['zipline_concern_revisit_done', 'zipline_closed_permanently'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 5,
+    },
+    targetNodeId: 'event_zipline_concern_followup',
+  },
+  {
+    id: 'ev_zipline_letter_3',
+    context: 'wake',
+    oneTime: true,
+    priority: 84,
+    condition: {
+      minDay: 27, // Letter 3 — The Beginning of a Plan
+      hasFlags: { zipline_developing: true },
+      notFlags: ['zipline_plan_concrete', 'zipline_closed_permanently'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 5,
+    },
+    targetNodeId: 'event_zipline_letter_3',
+  },
+  {
+    id: 'ev_zipline_letter_4',
+    context: 'wake',
+    oneTime: true,
+    priority: 84,
+    condition: {
+      minDay: 35, // Letter 4 — Progress
+      hasFlags: { zipline_plan_concrete: true },
+      notFlags: ['zipline_progress_received', 'zipline_closed_permanently'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+    },
+    targetNodeId: 'event_zipline_letter_4',
+  },
+  {
+    id: 'ev_zipline_letter_5',
+    context: 'wake',
+    oneTime: true,
+    priority: 84,
+    condition: {
+      minDay: 43, // Letter 5 — Doubts
+      hasFlags: { zipline_progress_received: true },
+      notFlags: ['zipline_doubts_received', 'zipline_closed_permanently'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+    },
+    targetNodeId: 'event_zipline_letter_5',
+  },
+  {
+    id: 'ev_zipline_letter_6',
+    context: 'wake',
+    oneTime: true,
+    priority: 84,
+    condition: {
+      minDay: 53, // Letter 6 — The Opportunity
+      hasFlags: { zipline_doubts_received: true },
+      notFlags: ['zipline_opportunity_proposed', 'zipline_closed_permanently'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+    },
+    targetNodeId: 'event_zipline_letter_6',
+  },
+  {
+    id: 'ev_zipline_letter_7',
+    context: 'wake',
+    oneTime: true,
+    priority: 85,
+    condition: {
+      minDay: 58, // Letter 7 — The Final Letter
+      hasFlags: { zipline_opportunity_accepted: true },
+      notFlags: ['zipline_final_letter_received', 'zipline_closed_permanently'],
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 4,
+    },
+    targetNodeId: 'event_zipline_letter_7',
+  },
+  {
+    id: 'ev_tunnel_ready_window',
+    context: 'wake',
+    oneTime: true,
+    priority: 210,
+    condition: {
+      custom: (s) =>
+        getTunnelWaitStatus(s) === 'ready_final_night' &&
+        !s.storyFlags?.tunnel_ready_resolved,
+    },
+    targetNodeId: 'event_tunnel_ready_window',
+  },
+  {
+    id: 'ev_tunnel_update_1',
+    context: 'wake',
+    oneTime: true,
+    priority: 82,
+    condition: {
+      custom: (s) =>
+        getTunnelWaitStatus(s) === 'update1_due' &&
+        !s.storyFlags?.tunnel_update1_seen,
+    },
+    targetNodeId: 'event_tunnel_update_1',
+  },
+  {
+    id: 'ev_tunnel_update_2',
+    context: 'wake',
+    oneTime: true,
+    priority: 82,
+    condition: {
+      custom: (s) =>
+        getTunnelWaitStatus(s) === 'update2_due' &&
+        !s.storyFlags?.tunnel_update2_seen,
+    },
+    targetNodeId: 'event_tunnel_update_2',
+  },
+  {
+    id: 'ev_tunnel_update_3',
+    context: 'wake',
+    oneTime: true,
+    priority: 82,
+    condition: {
+      custom: (s) =>
+        getTunnelWaitStatus(s) === 'delay_due' &&
+        !s.storyFlags?.tunnel_update3_seen,
+    },
+    targetNodeId: 'event_tunnel_update_3',
+  },
+  {
+    id: 'ev_thomas_opportunity_ready',
+    context: 'wake',
+    oneTime: true,
+    priority: 208,
+    condition: {
+      custom: (s) =>
+        getCarSmugglingWaitStatus(s) === 'opportunity_ready' &&
+        !s.storyFlags?.car_opportunity_resolved,
+    },
+    targetNodeId: 'event_thomas_opportunity_ready',
+  },
+  {
+    id: 'ev_thomas_financial_reveal',
+    context: 'wake',
+    oneTime: true,
+    priority: 110,
+    condition: {
+      custom: (s) =>
+        getCarSmugglingWaitStatus(s) === 'financial_reveal_due' &&
+        !s.storyFlags?.thomas_financial_revealed,
+    },
+    targetNodeId: 'event_thomas_financial_reveal',
+  },
+  {
+    id: 'ev_car_comm_1',
+    context: 'wake',
+    oneTime: true,
+    priority: 81,
+    condition: {
+      custom: (s) =>
+        getCarSmugglingWaitStatus(s) === 'comm1_due' &&
+        !s.storyFlags?.car_comm_1_seen,
+    },
+    targetNodeId: 'event_car_comm_1',
+  },
+  {
+    id: 'ev_car_comm_2',
+    context: 'wake',
+    oneTime: true,
+    priority: 81,
+    condition: {
+      custom: (s) =>
+        getCarSmugglingWaitStatus(s) === 'comm2_due' &&
+        !s.storyFlags?.car_comm_2_seen,
+    },
+    targetNodeId: 'event_car_comm_2',
+  },
+  {
+    id: 'ev_car_comm_3',
+    context: 'wake',
+    oneTime: true,
+    priority: 81,
+    condition: {
+      custom: (s) =>
+        getCarSmugglingWaitStatus(s) === 'comm3_due' &&
+        !s.storyFlags?.car_comm_3_seen,
+    },
+    targetNodeId: 'event_car_comm_3',
+  },
+  {
     id: 'ev_wake_unread_mail',
     context: 'wake',
     oneTime: false,
@@ -134,15 +391,27 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
   // WORKPLACE EVENTS (TREPTOW DEPOT)
   // =========================================================================
   {
-    id: 'ev_work_day2_dieter_klara',
+    id: 'ev_work_klaus_after_abandon',
     context: 'work',
     oneTime: true,
-    priority: 90,
+    priority: 96,
     condition: {
-      minDay: 2,
-      notFlags: ['dieter_mentioned_klara'],
+      hasFlags: { chose_abandon_attempt: true },
+      notFlags: ['klaus_post_abandon_talked'],
     },
-    targetNodeId: 'work_day2',
+    targetNodeId: 'work_klaus_after_abandon',
+  },
+  {
+    id: 'ev_work_klaus_broadcast',
+    context: 'work',
+    oneTime: true,
+    priority: 93,
+    condition: {
+      minDay: 3,
+      hasFlags: { heard_schumann_broadcast: true },
+      notFlags: ['discussed_broadcast_with_klaus'],
+    },
+    targetNodeId: 'work_klaus_broadcast',
   },
   {
     id: 'ev_work_krause_warning',
@@ -154,6 +423,30 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
       custom: (s) => s.behaviorPatterns.workAbsences >= 2,
     },
     targetNodeId: 'work_event_krause_warning',
+  },
+  {
+    id: 'ev_work_day2_dieter_klara',
+    context: 'work',
+    oneTime: true,
+    priority: 90,
+    condition: {
+      minDay: 2,
+      notFlags: ['dieter_mentioned_klara'],
+    },
+    targetNodeId: 'work_day2',
+  },
+  {
+    id: 'ev_work_klaus_cafe_invite',
+    context: 'work',
+    oneTime: true,
+    priority: 87,
+    condition: {
+      minDay: 6,
+      hasFlags: { discussed_broadcast_with_klaus: true },
+      characterMinTrust: { klaus: 50 },
+      notFlags: ['klaus_cafe_invited'],
+    },
+    targetNodeId: 'work_klaus_cafe_invite',
   },
   {
     id: 'ev_work_hannes_intro',
@@ -192,6 +485,19 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     targetNodeId: 'work_event_assembly',
   },
   {
+    id: 'ev_work_klaus_rapport',
+    context: 'work',
+    oneTime: false,
+    priority: 35,
+    cooldownDays: 2,
+    condition: {
+      minDay: 4,
+      hasFlags: { discussed_broadcast_with_klaus: true },
+      notFlags: ['klaus_cafe_invited'],
+    },
+    targetNodeId: 'work_klaus_rapport',
+  },
+  {
     id: 'ev_work_routine_a',
     context: 'work',
     oneTime: false,
@@ -211,6 +517,58 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
   // =========================================================================
   // PUB EVENTS (ZUR ECKKNEIPE) — mix of story discoveries & ordinary nights
   // =========================================================================
+  {
+    id: 'ev_pub_friedrich_intro',
+    context: 'pub',
+    oneTime: true,
+    priority: 82,
+    condition: {
+      minDay: 3,
+      maxDay: 42,
+      notFlags: ['met_friedrich', 'friedrich_opportunity_missed'],
+      custom: (s) =>
+        Boolean(s.storyFlags?.heard_schumann_broadcast || s.dayNumber >= 5),
+    },
+    targetNodeId: 'activity_pub_friedrich_intro',
+  },
+  {
+    id: 'ev_pub_friedrich_hangout',
+    context: 'pub',
+    oneTime: false,
+    priority: 52,
+    cooldownDays: 4,
+    condition: {
+      hasFlags: { met_friedrich: true },
+      notFlags: ['tunnel_window_missed', 'tunnel_closed_permanently'],
+      custom: (s) =>
+        !s.storyFlags?.tunnel_ready_resolved && s.dayNumber % 2 === 1,
+    },
+    targetNodeId: 'activity_pub_friedrich_ordinary',
+  },
+  {
+    id: 'ev_pub_klaus_mech_intro',
+    context: 'pub',
+    oneTime: true,
+    priority: 79,
+    condition: {
+      minDay: 2,
+      notFlags: ['met_klaus_mechanic'],
+    },
+    targetNodeId: 'activity_pub_klaus_mech_intro',
+  },
+  {
+    id: 'ev_pub_klaus_mech_hangout',
+    context: 'pub',
+    oneTime: false,
+    priority: 50,
+    cooldownDays: 3,
+    condition: {
+      hasFlags: { met_klaus_mechanic: true },
+      notFlags: ['car_smuggling_abandoned', 'car_opportunity_resolved'],
+      custom: (s) => s.dayNumber % 2 === 0,
+    },
+    targetNodeId: 'activity_pub_klaus_mech_ordinary',
+  },
   {
     id: 'ev_pub_otto_stories',
     context: 'pub',
@@ -242,7 +600,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     id: 'ev_pub_klara_intro',
     context: 'pub',
     oneTime: true,
-    priority: 80,
+    priority: 76,
     condition: {
       minDay: 2,
       notFlags: ['met_klara'],
@@ -357,9 +715,171 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
       characterMinTrust: { lindner: 55 },
       maxAttention: 30,
       notFlags: ['authority_visited_home'],
-      notMissed: 'route_smuggled_out',
     },
     targetNodeId: 'activity_lindner_martin_intro',
+  },
+
+  // =========================================================================
+  // FRIEDRICH WEBER (FRIENDSHIP, TRUST, REVEALS & WAITING CHECK-INS)
+  // =========================================================================
+  {
+    id: 'ev_friedrich_unavailable',
+    context: 'visit_friedrich',
+    oneTime: false,
+    priority: 120,
+    condition: {
+      custom: (s) => !isFriedrichAvailableNow(s),
+    },
+    targetNodeId: 'activity_friedrich_unavailable',
+  },
+  {
+    id: 'ev_friedrich_ready_urgent',
+    context: 'visit_friedrich',
+    oneTime: true,
+    priority: 115,
+    condition: {
+      custom: (s) =>
+        getTunnelWaitStatus(s) === 'ready_final_night' &&
+        !s.storyFlags?.tunnel_ready_resolved,
+    },
+    targetNodeId: 'event_tunnel_ready_window',
+  },
+  {
+    id: 'ev_friedrich_reveal2_michael',
+    context: 'visit_friedrich',
+    oneTime: true,
+    priority: 105,
+    condition: {
+      hasFlags: { friedrich_reveal1_seen: true },
+      notFlags: ['tunnel_invited', 'tunnel_closed_permanently', 'tunnel_declined'],
+      maxAttention: 36,
+      custom: (s) =>
+        isFriedrichAvailableNow(s) &&
+        hasFriedrichFriendship(s) &&
+        s.dayNumber - Number(s.storyFlags.friedrich_reveal1_day ?? 999) >= 2,
+    },
+    targetNodeId: 'activity_friedrich_reveal2',
+  },
+  {
+    id: 'ev_friedrich_reveal1_west',
+    context: 'visit_friedrich',
+    oneTime: true,
+    priority: 100,
+    condition: {
+      hasFlags: { met_friedrich: true },
+      notFlags: ['friedrich_reveal1_seen', 'tunnel_closed_permanently'],
+      maxAttention: 36,
+      custom: (s) =>
+        isFriedrichAvailableNow(s) &&
+        hasFriedrichFriendship(s) &&
+        isMichaelTunnelConfirmed(s),
+    },
+    targetNodeId: 'activity_friedrich_reveal1',
+  },
+  {
+    id: 'ev_friedrich_wait_checkin',
+    context: 'visit_friedrich',
+    oneTime: false,
+    priority: 85,
+    cooldownDays: 1,
+    condition: {
+      hasFlags: { tunnel_accepted: true },
+      notFlags: ['tunnel_ready_resolved', 'tunnel_window_missed'],
+      custom: (s) => isFriedrichAvailableNow(s),
+    },
+    targetNodeId: 'activity_friedrich_wait_checkin',
+  },
+  {
+    id: 'ev_friedrich_home_visit',
+    context: 'visit_friedrich',
+    oneTime: false,
+    priority: 65,
+    cooldownDays: 2,
+    condition: {
+      hasFlags: { met_friedrich: true },
+      custom: (s) =>
+        isFriedrichAvailableNow(s) &&
+        Number(s.storyFlags.friedrich_interactions ?? 0) >= 2 &&
+        s.timePeriod === 'evening',
+    },
+    targetNodeId: 'activity_friedrich_home_visit',
+  },
+  {
+    id: 'ev_friedrich_ordinary_walk',
+    context: 'visit_friedrich',
+    oneTime: false,
+    priority: 30,
+    targetNodeId: 'activity_friedrich_ordinary',
+  },
+
+  // =========================================================================
+  // MECHANIC KLAUS RICHTER & THOMAS BERGER (CAR SMUGGLING CAMPAIGN)
+  // =========================================================================
+  {
+    id: 'ev_klaus_mech_unavailable',
+    context: 'visit_klaus_mechanic',
+    oneTime: false,
+    priority: 120,
+    condition: {
+      custom: (s) => !isGarageKlausAvailableNow(s),
+    },
+    targetNodeId: 'activity_klaus_mech_unavailable',
+  },
+  {
+    id: 'ev_klaus_mech_thomas_intro',
+    context: 'visit_klaus_mechanic',
+    oneTime: true,
+    priority: 115,
+    condition: {
+      hasFlags: { klaus_mech_offer_accepted: true },
+      notFlags: ['thomas_first_meeting_done'],
+    },
+    targetNodeId: 'activity_thomas_first_meeting',
+  },
+  {
+    id: 'ev_klaus_mech_reopen_offer',
+    context: 'visit_klaus_mechanic',
+    oneTime: false,
+    priority: 108,
+    cooldownDays: 2,
+    condition: {
+      hasFlags: { klaus_mech_offer_declined: true },
+      notFlags: ['klaus_mech_offer_accepted', 'thomas_first_meeting_done'],
+      custom: (s) =>
+        isGarageKlausAvailableNow(s) && canReopenGarageKlausOffer(s),
+    },
+    targetNodeId: 'activity_klaus_mech_reopen',
+  },
+  {
+    id: 'ev_klaus_mech_serious_offer',
+    context: 'visit_klaus_mechanic',
+    oneTime: true,
+    priority: 102,
+    condition: {
+      hasFlags: { met_klaus_mechanic: true },
+      notFlags: ['klaus_mech_serious_seen'],
+      custom: (s) =>
+        isGarageKlausAvailableNow(s) && hasGarageKlausFriendship(s),
+    },
+    targetNodeId: 'activity_klaus_mech_serious_talk',
+  },
+  {
+    id: 'ev_klaus_mech_wait_ordinary',
+    context: 'visit_klaus_mechanic',
+    oneTime: false,
+    priority: 60,
+    condition: {
+      hasFlags: { thomas_first_meeting_done: true },
+      custom: (s) => isGarageKlausAvailableNow(s),
+    },
+    targetNodeId: 'activity_klaus_mech_wait_chat',
+  },
+  {
+    id: 'ev_klaus_mech_ordinary',
+    context: 'visit_klaus_mechanic',
+    oneTime: false,
+    priority: 30,
+    targetNodeId: 'activity_klaus_mech_ordinary',
   },
 
   // =========================================================================
@@ -375,7 +895,6 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
       hasFlags: { met_klara: true },
       characterMinTrust: { dieter: 58 },
       maxAttention: 36,
-      notMissed: 'route_the_tunnel',
     },
     targetNodeId: 'activity_gathering_tunnel',
   },
@@ -385,5 +904,74 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: false,
     priority: 20,
     targetNodeId: 'activity_gathering_ordinary',
+  },
+
+  // =========================================================================
+  // CAFÉ AM SENEFELDERPLATZ (KLAUS RICHTER FRIENDSHIP & OVER THE WALL ARC)
+  // =========================================================================
+  {
+    id: 'ev_cafe_klaus_after_abandon',
+    context: 'cafe',
+    oneTime: false,
+    priority: 95,
+    cooldownDays: 1,
+    condition: {
+      hasFlags: { chose_abandon_attempt: true },
+    },
+    targetNodeId: 'cafe_klaus_after_abandon',
+  },
+  {
+    id: 'ev_cafe_klaus_decision',
+    context: 'cafe',
+    oneTime: true,
+    priority: 90,
+    condition: {
+      minDay: 35,
+      hasFlags: { klaus_wants_escape: true },
+      notFlags: ['klaus_stage5_resolved'],
+    },
+    targetNodeId: 'cafe_klaus_decision',
+  },
+  {
+    id: 'ev_cafe_klaus_motivation',
+    context: 'cafe',
+    oneTime: true,
+    priority: 85,
+    condition: {
+      minDay: 18,
+      hasFlags: { klaus_cafe_stage3_done: true },
+      notFlags: ['klaus_wants_escape'],
+      characterMinTrust: { klaus: 58 },
+    },
+    targetNodeId: 'cafe_klaus_motivation',
+  },
+  {
+    id: 'ev_cafe_klaus_wall_talk',
+    context: 'cafe',
+    oneTime: true,
+    priority: 80,
+    condition: {
+      minDay: 10,
+      hasFlags: { klaus_cafe_visited: true },
+      notFlags: ['klaus_cafe_stage3_done'],
+    },
+    targetNodeId: 'cafe_klaus_wall_talk',
+  },
+  {
+    id: 'ev_cafe_klaus_first',
+    context: 'cafe',
+    oneTime: true,
+    priority: 75,
+    condition: {
+      notFlags: ['klaus_cafe_visited'],
+    },
+    targetNodeId: 'cafe_klaus_first',
+  },
+  {
+    id: 'ev_cafe_klaus_ordinary',
+    context: 'cafe',
+    oneTime: false,
+    priority: 20,
+    targetNodeId: 'cafe_klaus_ordinary',
   },
 ];

@@ -1,12 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, Upload, X } from 'lucide-react';
 import { UI_STRINGS } from '../data/registries';
+import {
+  parseAndValidateSaveImport,
+} from '../engine/saveManager';
 import {
   formatShortDate,
   getLocationName,
   localize,
 } from '../engine/storyEngine';
 import {
+  GameState,
   Language,
   SaveSlotMetadata,
   TextSize,
@@ -41,6 +45,10 @@ interface SaveSettingsModalProps {
   onReturnToTitle: () => void;
   prototypeMode?: boolean;
   onTogglePrototypeMode?: () => void;
+  canExportSave?: boolean;
+  hasExistingProgress?: boolean;
+  onExportSave?: () => void;
+  onImportSave?: (state: GameState) => void;
 }
 
 export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
@@ -71,13 +79,27 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
   onReturnToTitle,
   prototypeMode = false,
   onTogglePrototypeMode,
+  canExportSave = false,
+  hasExistingProgress = false,
+  onExportSave,
+  onImportSave,
 }) => {
   const [notice, setNotice] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    state: GameState;
+    playerName: string;
+    currentDate: string;
+    dayNumber: number;
+  } | null>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setNotice(null);
+      setImportError(null);
+      setPendingImport(null);
       setConfirmRestart(false);
       return;
     }
@@ -93,6 +115,42 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
   const handleSave = (slotId: string) => {
     onSaveSlot(slotId);
     setNotice(localize(UI_STRINGS.saves.savedNotice, language));
+  };
+
+  const handleFileSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setImportError(null);
+    setNotice(null);
+    try {
+      const text = await file.text();
+      const result = parseAndValidateSaveImport(text);
+      if (result.ok === false) {
+        setImportError(localize(result.error, language));
+        return;
+      }
+      if (hasExistingProgress || canExportSave) {
+        setPendingImport({
+          state: result.state,
+          playerName: result.metadata.playerName,
+          currentDate: result.metadata.currentDate,
+          dayNumber: result.metadata.dayNumber,
+        });
+      } else if (onImportSave) {
+        onImportSave(result.state);
+        onClose();
+      }
+    } catch {
+      setImportError(
+        language === 'de'
+          ? 'Die ausgewählte Datei konnte nicht gelesen werden.'
+          : 'Unable to read the selected save file.'
+      );
+    }
   };
 
   return (
@@ -431,6 +489,114 @@ export const SaveSettingsModal: React.FC<SaveSettingsModalProps> = ({
                 );
               })}
             </div>
+          </section>
+
+          {/* Portable Archive Backup (Export / Import JSON) */}
+          <section className="pt-5 border-t border-[#3D484C]/30 space-y-3">
+            <div>
+              <h3 className="font-archival text-xs uppercase tracking-wider text-[#777164]">
+                {language === 'de'
+                  ? 'Sicherungsdatei (JSON Export / Import)'
+                  : 'Portable Archive File (Export / Import JSON)'}
+              </h3>
+              <p className="text-xs text-[#777164] mt-1">
+                {language === 'de'
+                  ? 'Lade deinen gesamten Spielstand als Datei herunter oder stelle eine vorhandene Sicherungsdatei wieder her.'
+                  : 'Download your complete progress as a local file or restore a previously exported save archive.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {canExportSave && onExportSave && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExportSave();
+                    setNotice(
+                      language === 'de'
+                        ? 'Sicherungsdatei heruntergeladen.'
+                        : 'Save file exported.'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#20272B] text-[#D5D0C2] hover:bg-[#3D484C] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#A69A7C]" />
+                  <span>
+                    {language === 'de'
+                      ? 'Spielstand exportieren (.json)'
+                      : 'Export Save (.json)'}
+                  </span>
+                </button>
+              )}
+
+              {onImportSave && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleFileSelected}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[#3D484C] text-[#34332E] hover:bg-[#A69A7C]/30 transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#873F3B]" />
+                    <span>
+                      {language === 'de'
+                        ? 'Spielstand importieren (.json)'
+                        : 'Import Save (.json)'}
+                    </span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {importError && (
+              <div className="p-3 border border-[#873F3B] bg-[#F3EAE5] text-xs text-[#873F3B]">
+                {importError}
+              </div>
+            )}
+
+            {pendingImport && onImportSave && (
+              <div className="p-3.5 bg-[#A69A7C]/25 border border-[#873F3B] space-y-2.5">
+                <p className="font-bold text-xs text-[#34332E]">
+                  {language === 'de'
+                    ? 'Aktuellen Spielstand durch importierte Datei ersetzen?'
+                    : 'Overwrite current progress with imported save file?'}
+                </p>
+                <p className="text-xs text-[#34332E]/90 leading-relaxed">
+                  {language === 'de'
+                    ? `Eingehender Spielstand: ${pendingImport.playerName} · ${formatShortDate(pendingImport.currentDate, language)} · Tag ${pendingImport.dayNumber}. Der laufende Spielstand und automatische Speicherstand werden ersetzt.`
+                    : `Incoming archive: ${pendingImport.playerName} · ${formatShortDate(pendingImport.currentDate, language)} · Day ${pendingImport.dayNumber}. Your active session and autosave will be overwritten.`}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const imported = pendingImport.state;
+                      setPendingImport(null);
+                      onImportSave(imported);
+                      onClose();
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium bg-[#873F3B] text-[#D5D0C2] hover:opacity-90 cursor-pointer"
+                  >
+                    {language === 'de'
+                      ? 'Überschreiben & laden'
+                      : 'Overwrite & Load Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingImport(null)}
+                    className="px-3 py-1.5 text-xs border border-[#3D484C] text-[#34332E] cursor-pointer"
+                  >
+                    {localize(UI_STRINGS.saves.cancel, language)}
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Prototype Switch & Return to Title */}
