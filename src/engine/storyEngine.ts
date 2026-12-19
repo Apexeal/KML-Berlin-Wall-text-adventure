@@ -20,6 +20,7 @@ import {
   MAX_HEAT,
   syncHeatThresholdJournal,
 } from './heatSystem';
+import { ensurePeriodicCorrespondenceScheduled } from './correspondenceManager';
 import {
   BehaviorPatterns,
   BehaviorTag,
@@ -822,20 +823,35 @@ function applyBehaviorPatterns(
   };
 }
 
-function processMorningDeliveries(state: GameState): GameState {
+function isDeliveryDue(
+  delivery: { deliverOnDay: number; deliverPeriod?: TimePeriod },
+  state: GameState
+): boolean {
+  if (delivery.deliverOnDay < state.dayNumber) return true;
+  if (delivery.deliverOnDay > state.dayNumber) return false;
+  if (!delivery.deliverPeriod) return true;
+  return (
+    PERIOD_ORDER.indexOf(state.timePeriod) >=
+    PERIOD_ORDER.indexOf(delivery.deliverPeriod)
+  );
+}
+
+/**
+ * Delivers any scheduled Anna correspondence due at the current day & time period.
+ * Letters are ALWAYS delivered regardless of global Heat level.
+ */
+export function processDueDeliveries(state: GameState): GameState {
   if (!state.pendingLetters || state.pendingLetters.length === 0) {
     return state;
   }
 
-  const due = state.pendingLetters.filter(
-    (item) => item.deliverOnDay <= state.dayNumber
-  );
+  const due = state.pendingLetters.filter((item) => isDeliveryDue(item, state));
   if (due.length === 0) {
     return state;
   }
 
   const remaining = state.pendingLetters.filter(
-    (item) => item.deliverOnDay > state.dayNumber
+    (item) => !isDeliveryDue(item, state)
   );
 
   let next: GameState = {
@@ -943,6 +959,26 @@ function processMorningDeliveries(state: GameState): GameState {
           en: 'Reminded you during the long tunnel wait of your quiet patience together before August, promising to keep faith through silent weeks.',
           de: 'Erinnerte während der langen Wartezeit am Tunnel an eure gemeinsame Geduld vor dem August.',
         });
+      } else if (delivery.letterId === 'anna_wall_klaus_reply') {
+        pushFact({
+          en: 'Felt deeply relieved hearing you had a loyal coworker like Klaus Richter to talk with after shifts.',
+          de: 'Atmete spürbar auf, als sie erfuhr, dass du mit Klaus Richter einen verlässlichen Kollegen an deiner Seite hast.',
+        });
+      } else if (delivery.letterId === 'anna_car_wait_reply') {
+        pushFact({
+          en: 'Urged you to trust your instincts during the uncertain wait around the garage and never gamble everything on pride.',
+          de: 'Bat dich, in der ungewissen Wartezeit rund um die Werkstatt deinem Gefühl zu vertrauen.',
+        });
+      } else if (delivery.letterId === 'anna_patience_reply') {
+        pushFact({
+          en: 'Promised to match your stubborn patience for as many seasons as separation lasted, keeping every letter safe since 1959.',
+          de: 'Versprach denselben langen Atem für alle kommenden Jahreszeiten und bewahrt jeden Brief seit 1959 auf.',
+        });
+      } else if (delivery.letterId === 'anna_censor_warning_note') {
+        pushFact({
+          en: 'Noticed steam wrinkling on an envelope flap and warned firmly against mentioning patrols or tracks in open post.',
+          de: 'Bemerkte Wasserdampfspuren am Umschlag und warnte eindringlich davor, Streifen oder Gleise in offener Post zu nennen.',
+        });
       }
 
       next.annaProfile = {
@@ -961,7 +997,7 @@ function processMorningDeliveries(state: GameState): GameState {
       next.discoveredInformation.push({
         ...JOURNAL_TEMPLATES[delivery.journalId],
         date: next.currentDate,
-        timePeriod: 'morning',
+        timePeriod: next.timePeriod,
       });
       existingJournals.add(delivery.journalId);
     }
@@ -984,7 +1020,8 @@ function advanceSingleMorning(state: GameState): GameState {
     },
   };
   const decayed = applySlowHeatDecayOnDayAdvance(stepped, 1);
-  return syncHeatThresholdJournal(processMorningDeliveries(decayed));
+  const withScheduled = ensurePeriodicCorrespondenceScheduled(decayed);
+  return syncHeatThresholdJournal(processDueDeliveries(withScheduled));
 }
 
 function shouldPauseMultiDayAdvance(state: GameState): boolean {
@@ -1586,7 +1623,10 @@ export function applyEffects(
           next.annaProfile.lastAnnaLetterDay = next.dayNumber;
           next.storyFlags.unread_mail_arrived = true;
         }
-      } else if (id === 'player_postcard_reassure') {
+      } else if (
+        id === 'player_postcard_reassure' ||
+        id === 'player_general_reassure_letter'
+      ) {
         const repeatId = `${id}_day${next.dayNumber}_${next.letters.length}`;
         next.letters.unshift({
           ...template,
@@ -1602,7 +1642,8 @@ export function applyEffects(
   }
 
   if (effects.scheduleLetter) {
-    const { letterId, delayDays, journalId } = effects.scheduleLetter;
+    const { letterId, delayDays, deliverPeriod, journalId } =
+      effects.scheduleLetter;
     const alreadyExists =
       next.letters.some((l) => l.id === letterId) ||
       next.pendingLetters.some((p) => p.letterId === letterId);
@@ -1610,6 +1651,7 @@ export function applyEffects(
       next.pendingLetters.push({
         letterId,
         deliverOnDay: next.dayNumber + delayDays,
+        deliverPeriod,
         journalId,
       });
     }
@@ -1620,6 +1662,10 @@ export function applyEffects(
     next.letters = next.letters.map((l) =>
       readSet.has(l.id) ? { ...l, read: true } : l
     );
+    const stillUnread = next.letters.some(
+      (l) => l.direction === 'incoming' && !l.read
+    );
+    next.storyFlags.unread_mail_arrived = stillUnread;
   }
 
   if (effects.recordActivity) {
@@ -1722,6 +1768,7 @@ export function applyEffects(
       const nextPeriod = PERIOD_ORDER[idx + 1];
       next.timePeriod = nextPeriod;
       next.currentTime = PERIOD_DEFAULT_TIMES[nextPeriod];
+      next = processDueDeliveries(next);
     }
   }
 
@@ -1741,6 +1788,7 @@ export function applyEffects(
     if (!effects.setTime) {
       next.currentTime = PERIOD_DEFAULT_TIMES[effects.setPeriod];
     }
+    next = processDueDeliveries(next);
   }
 
   if (effects.setTime) {

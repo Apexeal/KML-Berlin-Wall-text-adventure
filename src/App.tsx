@@ -387,11 +387,19 @@ export default function App() {
   const handleMarkLetterRead = useCallback((letterId: string) => {
     setGameState((prev) => {
       if (!prev) return prev;
+      const nextLetters = prev.letters.map((l) =>
+        l.id === letterId ? { ...l, read: true } : l
+      );
+      const stillUnread = nextLetters.some(
+        (l) => l.direction === 'incoming' && !l.read
+      );
       return {
         ...prev,
-        letters: prev.letters.map((l) =>
-          l.id === letterId ? { ...l, read: true } : l
-        ),
+        letters: nextLetters,
+        storyFlags: {
+          ...prev.storyFlags,
+          unread_mail_arrived: stillUnread,
+        },
       };
     });
   }, []);

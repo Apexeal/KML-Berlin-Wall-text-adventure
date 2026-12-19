@@ -1,4 +1,8 @@
 import {
+  CORRESPONDENCE_JOURNAL_TEMPLATES,
+  CORRESPONDENCE_LETTER_TEMPLATES,
+} from './correspondenceLetters';
+import {
   InventoryItem,
   JournalEntry,
   KnownCharacter,
@@ -1787,6 +1791,7 @@ export const LETTER_TEMPLATES: Record<string, Letter> = {
     read: true,
     topic: 'tunnel_arc',
   },
+  ...CORRESPONDENCE_LETTER_TEMPLATES,
 };
 
 export const JOURNAL_TEMPLATES: Record<
@@ -2690,6 +2695,7 @@ export const JOURNAL_TEMPLATES: Record<
       de: 'Fiktiver Epilog vor gesicherter Geschichte: Achtundzwanzig Jahre nach der Entscheidung für Die Geduld am 27. Oktober 1961 in der Nacht des Mauerfalls über die Bornholmer Straße gegangen.',
     },
   },
+  ...CORRESPONDENCE_JOURNAL_TEMPLATES,
 };
 
 export const TIME_PERIOD_LABELS: Record<TimePeriod, LocalizedText> = {

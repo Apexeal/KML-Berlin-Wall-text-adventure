@@ -1,26 +1,30 @@
 import { GameState, StoryNode } from '../types/game';
-import { getGlobalHiddenHeat } from '../engine/carSmugglingHelpers';
+import {
+  getGlobalHeat,
+  getHeatTier,
+  resolveCampaignEscapeRisk,
+} from '../engine/heatSystem';
 
 function resolveCampaignAOutcome(state: GameState): string {
   const hannesTrust =
     state.knownCharacters.find((c) => c.id === 'hannes')?.trust ?? 30;
-  const rushed =
-    Boolean(state.storyFlags.camp_a_rushed_early) ||
-    Boolean(state.storyFlags.camp_a_panicked_wire);
-  const careful =
-    Boolean(state.storyFlags.camp_a_waited_interval) &&
-    Boolean(state.storyFlags.camp_a_steady_crossing);
-  const suspicionScore =
-    state.officialAttention +
-    (state.storyFlags.camp_a_rushed_early ? 14 : 0) +
-    (state.storyFlags.camp_a_panicked_wire ? 20 : 0) -
-    (hannesTrust >= 50 ? 6 : 0) -
-    (state.escapePreparation >= 25 ? 4 : 0);
+  const rushed = Boolean(state.storyFlags.camp_a_rushed_early);
+  const panicked = Boolean(state.storyFlags.camp_a_panicked_wire);
+  const waited = Boolean(state.storyFlags.camp_a_waited_interval);
+  const steady = Boolean(state.storyFlags.camp_a_steady_crossing);
 
-  if (rushed || !careful || suspicionScore >= 28) {
-    return 'camp_a_outcome_a2';
-  }
-  return 'camp_a_outcome_a1';
+  const mistakePenalty = (rushed ? 0.16 : 0) + (panicked ? 0.22 : 0);
+  const preparationBonus = (waited ? 0.08 : 0) + (steady ? 0.08 : 0);
+  const characterTrustBonus = hannesTrust >= 50 ? 0.06 : 0;
+
+  const result = resolveCampaignEscapeRisk(state, {
+    campaign: 'over_the_wall',
+    preparationBonus,
+    characterTrustBonus,
+    mistakePenalty,
+  });
+
+  return result.caught ? 'camp_a_outcome_a2' : 'camp_a_outcome_a1';
 }
 
 function resolveCampaignBOutcome(state: GameState): string {
@@ -34,35 +38,36 @@ function resolveCampaignBOutcome(state: GameState): string {
     return 'camp_b_outcome_b2';
   }
 
-  const indiscreet =
-    Boolean(state.storyFlags.camp_b_nervous_loading) ||
-    Boolean(state.storyFlags.camp_b_shifted_checkpoint);
-  const globalHeat = getGlobalHiddenHeat(state);
-  const hostilePenalty = state.storyFlags?.thomas_hostility ? 6 : 0;
-  const effectiveHeat = globalHeat + hostilePenalty;
-  const highHeat =
-    effectiveHeat >= 28 ||
-    Boolean(state.storyFlags.authority_visited_home) ||
-    Boolean(state.storyFlags.boettcher_antagonized && effectiveHeat >= 20);
+  const nervousLoading = Boolean(state.storyFlags.camp_b_nervous_loading);
+  const shiftedCheckpoint = Boolean(state.storyFlags.camp_b_shifted_checkpoint);
+  const boettcherStrain = Boolean(state.storyFlags.boettcher_antagonized);
+  const hostilePenalty = state.storyFlags?.thomas_hostility ? 0.08 : 0;
 
   const viaThomas = Boolean(state.storyFlags?.thomas_first_meeting_done);
-  if (viaThomas) {
-    if (indiscreet || highHeat) {
-      return 'camp_b_outcome_b2';
-    }
-    return 'camp_b_outcome_b1';
-  }
-
-  // Legacy fallback for pre-Phase 7 saves via Martin/Lindner
   const martinTrust =
     state.knownCharacters.find((c) => c.id === 'martin')?.trust ?? 30;
   const lindnerTrust =
     state.knownCharacters.find((c) => c.id === 'lindner')?.trust ?? 35;
 
-  if (indiscreet || highHeat || martinTrust < 30 || lindnerTrust < 40) {
-    return 'camp_b_outcome_b2';
-  }
-  return 'camp_b_outcome_b1';
+  const mistakePenalty =
+    (nervousLoading ? 0.16 : 0) +
+    (shiftedCheckpoint ? 0.22 : 0) +
+    (boettcherStrain ? 0.07 : 0) +
+    hostilePenalty +
+    (!viaThomas && (martinTrust < 30 || lindnerTrust < 40) ? 0.12 : 0);
+  const preparationBonus =
+    (!nervousLoading ? 0.06 : 0) + (!shiftedCheckpoint ? 0.06 : 0);
+  const characterTrustBonus =
+    (martinTrust >= 45 ? 0.05 : 0) + (lindnerTrust >= 50 ? 0.04 : 0);
+
+  const result = resolveCampaignEscapeRisk(state, {
+    campaign: 'smuggled_out',
+    preparationBonus,
+    characterTrustBonus,
+    mistakePenalty,
+  });
+
+  return result.caught ? 'camp_b_outcome_b2' : 'camp_b_outcome_b1';
 }
 
 function resolveCampaignCOutcome(state: GameState): string {
@@ -72,21 +77,30 @@ function resolveCampaignCOutcome(state: GameState): string {
     state.knownCharacters.find((c) => c.id === 'heinrich')?.trust ?? 25;
   const klaraTrust =
     state.knownCharacters.find((c) => c.id === 'klara')?.trust ?? 25;
-  const careless =
-    Boolean(state.storyFlags.camp_c_ignored_seepage) ||
-    Boolean(state.storyFlags.camp_c_rushed_crawl);
-  const highHeat = state.officialAttention >= 32;
+  const ignoredSeepage = Boolean(state.storyFlags.camp_c_ignored_seepage);
+  const rushedCrawl = Boolean(state.storyFlags.camp_c_rushed_crawl);
+  const hasLamp = state.inventory.some((i) => i.id === 'pocket_lamp');
 
-  if (
-    careless ||
-    highHeat ||
-    friedrichTrust < 40 ||
-    heinrichTrust < 20 ||
-    klaraTrust < 20
-  ) {
-    return 'camp_c_outcome_c2';
-  }
-  return 'camp_c_outcome_c1';
+  const mistakePenalty =
+    (ignoredSeepage ? 0.18 : 0) +
+    (rushedCrawl ? 0.18 : 0) +
+    (friedrichTrust < 40 ? 0.08 : 0) +
+    (heinrichTrust < 20 ? 0.06 : 0) +
+    (klaraTrust < 20 ? 0.06 : 0);
+  const preparationBonus =
+    (!ignoredSeepage ? 0.08 : 0) + (!rushedCrawl ? 0.06 : 0) + (hasLamp ? 0.04 : 0);
+  const characterTrustBonus =
+    (friedrichTrust >= 55 ? 0.06 : 0) +
+    (heinrichTrust >= 35 && klaraTrust >= 35 ? 0.05 : 0);
+
+  const result = resolveCampaignEscapeRisk(state, {
+    campaign: 'the_tunnel',
+    preparationBonus,
+    characterTrustBonus,
+    mistakePenalty,
+  });
+
+  return result.caught ? 'camp_c_outcome_c2' : 'camp_c_outcome_c1';
 }
 
 function resolveCampaignDOutcome(state: GameState): string {
@@ -95,22 +109,29 @@ function resolveCampaignDOutcome(state: GameState): string {
       (p) => p.id === 'promise_stay_steady' && p.status === 'broken'
     )
   );
-  const actedAgainstAnna =
-    Boolean(state.storyFlags.camp_d_ignored_anna_warning) ||
-    Boolean(state.storyFlags.camp_d_rushed_span);
-  const cautiousStrain =
-    state.storyFlags.zipline_doubts_response === 'concerned' &&
-    state.officialAttention >= 24;
+  const ignoredWarning = Boolean(state.storyFlags.camp_d_ignored_anna_warning);
+  const rushedSpan = Boolean(state.storyFlags.camp_d_rushed_span);
+  const cautiousStrain = state.storyFlags.zipline_doubts_response === 'concerned';
+  const sabineTrust =
+    state.knownCharacters.find((c) => c.id === 'sabine')?.trust ?? 40;
 
-  if (
-    actedAgainstAnna ||
-    cautiousStrain ||
-    (brokenSteady && state.officialAttention >= 20) ||
-    state.officialAttention >= 32
-  ) {
-    return 'camp_d_outcome_d2';
-  }
-  return 'camp_d_outcome_d1';
+  const mistakePenalty =
+    (ignoredWarning ? 0.2 : 0) +
+    (rushedSpan ? 0.18 : 0) +
+    (brokenSteady ? 0.1 : 0) +
+    (cautiousStrain ? 0.05 : 0);
+  const preparationBonus =
+    (!ignoredWarning && !rushedSpan ? 0.1 : 0) + (!brokenSteady ? 0.05 : 0);
+  const characterTrustBonus = sabineTrust >= 55 ? 0.05 : 0;
+
+  const result = resolveCampaignEscapeRisk(state, {
+    campaign: 'high_wire',
+    preparationBonus,
+    characterTrustBonus,
+    mistakePenalty,
+  });
+
+  return result.caught ? 'camp_d_outcome_d2' : 'camp_d_outcome_d1';
 }
 
 export const CAMPAIGN_NODES: Record<string, StoryNode> = {
@@ -425,13 +446,21 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
             de: 'Hinter dem verlassenen Ziegel-Stellwerk nördlich von Pankow riecht der Frost scharf auf den Stahlschienen. Hannes Kroll kauert in dunkler Wachsjacke neben einem verrosteten Weichenhebel und lauscht in die Dunkelheit.',
           };
 
-      return [
+      const heatTier = getHeatTier(getGlobalHeat(state));
+      const lines = [
         aloneNote,
         {
           en: '“Patrol passes the concrete post every twenty minutes,” Hannes murmurs, pointing toward the boundary ditch where low barbed wire meets stacked masonry blocks. “Their second man always lingers by the brazier for two minutes before turning north. Do we wait out one full pass to verify tonight’s rhythm, or move right after their flashlights pass the shed?”',
           de: '„Die Streife kommt alle zwanzig Minuten am Betonpfosten vorbei“, murmelt Hannes und deutet auf die Grabenböschung, wo niedriger Stacheldraht an gestapelte Mauersteine stößt. „Warten wir einen vollen Umlauf ab, um ihren Takt heute sicher zu kennen, oder gehen wir sofort nach dem ersten Lichtkegel?“',
         },
       ];
+      if (heatTier === 'high' || heatTier === 'very_high') {
+        lines.push({
+          en: 'Tonight an extra headlamp sweeps slowly along the northern embankment. Hannes lowers his voice to a rasp—word of heightened scrutiny in your district has put every guard post along this spur on edge.',
+          de: 'Heute Nacht streicht ein zusätzlicher Lichtkegel langsam über den nördlichen Bahndamm. Hannes senkt die Stimme zu einem Flüstern – die erhöhte Wachsamkeit aus deinem Viertel liegt schwer über der ganzen Strecke.',
+        });
+      }
+      return lines;
     },
     dialogue: [
       {
@@ -677,7 +706,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     timePeriod: 'afternoon',
     paragraphs: (state) => {
       const hostile = Boolean(state.storyFlags?.thomas_hostility);
-      return [
+      const heatTier = getHeatTier(getGlobalHeat(state));
+      const lines = [
         {
           en: 'Behind a grey brick warehouse off Greifswalder Straße, the arranged green transport van idles quietly—while Martin Brandt waits beside the rear door in a plain driver’s coat, checking the lane mirror once before beckoning you forward.',
           de: 'Hinter einem grauen Ziegelschuppen an der Greifswalder Straße läuft der vermittelte grüne Lieferwagen leise im Stand; Martin Brandt steht im schlichten Fahrermantel an der Hecktür und winkt dich knapp heran.',
@@ -692,6 +722,13 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
               de: 'Bevor er die Hecktür schließt, blickt Martin dich im grauen Hoflicht ruhig an. „Keine falschen Versprechen – sobald wir losfahren, liegen nur Stille und Glück zwischen uns und dem Gefängnis. Bewahren Sie die Nerven.“',
             },
       ];
+      if (heatTier === 'high' || heatTier === 'very_high') {
+        lines.push({
+          en: 'Martin glances sharply toward the avenue where a green police motorcycle rolls slowly past. “Checks are tighter along every crossing tonight,” he adds softly. “Give them nothing to look twice at.”',
+          de: 'Martin blickt kurz zur Allee, wo langsam ein grünes Polizeimotorrad vorbeifährt. „An den Übergängen prüfen sie heute Abend strenger“, sagt er leise. „Lass ihnen keinen Anlass.“',
+        });
+      }
+      return lines;
     },
     dialogue: [
       {
@@ -866,16 +903,26 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     locationId: 'tunnel_cellar',
     time: '23:20',
     timePeriod: 'night',
-    paragraphs: [
-      {
-        en: 'Beneath the damp brick arches of the cellar, candlelight catches cold autumn groundwater pooling ankle-deep near the narrow opening. One of the wooden support frames along the threshold sits slightly loose from wet earth—while upstairs on the dark street, the faint echo of distant footsteps makes one of the unnamed neighbors stiffen in fear.',
-        de: 'Unter den feuchten Ziegelbögen des Kellers schimmert Kerzenlicht auf kaltem Herbstwasser am schmalen Einstieg. Ein Stützrahmen am Zugang sitzt leicht locker im feuchten Grund – während oben auf der Straße ein fernes Geräusch einen der stillen Nachbarn zusammenzucken lässt.',
-      },
-      {
-        en: 'Friedrich glances quietly at you while holding Emma steady against his chest. “Either we take ten calm minutes to wedge that brace tight and bail the worst of the water before Lukas and the others move through—or we start moving immediately while the street above feels still.”',
-        de: 'Friedrich sieht dich ruhig an, während er die kleine Emma fest im Arm hält. „Entweder wir nehmen uns zehn ruhige Minuten, schlagen den Keil nach und schöpfen das Wasser ab, bevor die Kinder hindurchmüssen – oder wir kriechen sofort los, solange oben Stille herrscht.“',
-      },
-    ],
+    paragraphs: (state) => {
+      const heatTier = getHeatTier(getGlobalHeat(state));
+      const lines = [
+        {
+          en: 'Beneath the damp brick arches of the cellar, candlelight catches cold autumn groundwater pooling ankle-deep near the narrow opening. One of the wooden support frames along the threshold sits slightly loose from wet earth—while upstairs on the dark street, the faint echo of distant footsteps makes one of the unnamed neighbors stiffen in fear.',
+          de: 'Unter den feuchten Ziegelbögen des Kellers schimmert Kerzenlicht auf kaltem Herbstwasser am schmalen Einstieg. Ein Stützrahmen am Zugang sitzt leicht locker im feuchten Grund – während oben auf der Straße ein fernes Geräusch einen der stillen Nachbarn zusammenzucken lässt.',
+        },
+        {
+          en: 'Friedrich glances quietly at you while holding Emma steady against his chest. “Either we take ten calm minutes to wedge that brace tight and bail the worst of the water before Lukas and the others move through—or we start moving immediately while the street above feels still.”',
+          de: 'Friedrich sieht dich ruhig an, während er die kleine Emma fest im Arm hält. „Entweder wir nehmen uns zehn ruhige Minuten, schlagen den Keil nach und schöpfen das Wasser ab, bevor die Kinder hindurchmüssen – oder wir kriechen sofort los, solange oben Stille herrscht.“',
+        },
+      ];
+      if (heatTier === 'high' || heatTier === 'very_high') {
+        lines.push({
+          en: 'Even two blocks underground, nobody forgets the heavy patrol boots lingering near Mitte courtyards tonight. Friedrich keeps his lamp shaded inside his palm while listening to the quiet cellar ceiling.',
+          de: 'Selbst hier unten im Keller vergisst niemand die schweren Stiefel der Streifen in Mitte heute Nacht. Friedrich schirmt die kleine Kerze ab und lauscht still zur Decke hinauf.',
+        });
+      }
+      return lines;
+    },
     choices: [
       {
         id: 'camp_c_shore_and_bail',
@@ -1221,7 +1268,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       const hesitantMood =
         brokenSteady || state.storyFlags.zipline_doubts_response === 'concerned';
 
-      return [
+      const heatTier = getHeatTier(getGlobalHeat(state));
+      const lines = [
         {
           en: 'Through the attic skylight, wind smells of wet slate and river oil. Across the narrow canal gap—barely fifteen yards away on the western gable ledge—a small silhouette in a wool coat steps beside an iron chimney where the anchored zipline meets dry stone.',
           de: 'Durch die Dachluke riecht der Wind nach nassem Schiefer und Flusswasser. Jenseits der schmalen Kanallücke – kaum fünfzehn Schritte entfernt am westlichen Dachsims – tritt eine schlanke Gestalt im Wollmantel neben einen Eisenschornstein, an dem das gespannte Seil endet.',
@@ -1240,6 +1288,13 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
               de: 'Ihre Haltung wirkt angespannt von den gemeinsamen Sorgen im Oktober. Sie zögert lange und prüft aufmerksam, ob du ihr Zeichen wirklich abwartest, statt eigenmächtig vorzugehen.',
             },
       ];
+      if (heatTier === 'high' || heatTier === 'very_high') {
+        lines.push({
+          en: 'Lower along the canal quay, an extra flashlight beam sweeps slow arcs across moored timber barges—signs of the heightened watch shadowing your name across the district.',
+          de: 'Unten am Kai streift ein zusätzlicher Taschenlampenkegel langsam über die vertäuten Kähne – ein spürbares Zeichen der erhöhten Wachsamkeit.',
+        });
+      }
+      return lines;
     },
     dialogue: [
       {
@@ -1366,7 +1421,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
         (state.annaProfile?.lettersSentCount ?? 0) >= 2;
       const knewLindner =
         (state.knownCharacters.find((c) => c.id === 'lindner')?.trust ?? 0) >= 45;
-      return [
+      const heatTier = getHeatTier(getGlobalHeat(state));
+      const lines = [
         {
           en: 'July 1966. Five years since the Sunday morning the S-Bahn stopped. You are twenty-five now, wearing a senior technician’s badge at Treptow Depot while watchtowers and bright sodium lights turn the old brick wall into an automated border strip.',
           de: 'Juli 1966. Fünf Jahre seit jenem Sonntagmorgen. Du bist nun fünfundzwanzig, trägst den Facharbeiter-Ausweis im Werk Treptow, während Wachtürme und grelles Natriumlicht die alte Mauer zu einem perfekten Grenzstreifen machen.',
@@ -1390,6 +1446,18 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
               de: 'In der Keksdose liegen die alten Briefe aus dem August 1961, doch zwischen seltenen Postkarten dehnen sich lange, schweigende Monate.',
             },
       ];
+      if (heatTier === 'high' || heatTier === 'very_high') {
+        lines.push({
+          en: 'A dusty note from your uneasy autumn of 1961 still lingers inside a district precinct folder—your promotion at Treptow took two extra years of quiet, spotless attendance before personnel stopped asking polite questions about Charlottenburg.',
+          de: 'Eine vergilbte Notiz aus deinem unruhigen Herbst 1961 ruht noch immer in einer Bezirksakte – im Werk Treptow kostete sie dich zwei Jahre länger tadellose Pflichterfüllung, bis die Kaderleitung keine Fragen mehr stellte.',
+        });
+      } else if (heatTier === 'moderate') {
+        lines.push({
+          en: 'For a year after 1961, a clerk from the housing office still glanced twice at your mail slot during rent rounds; only slow seasons of quiet routine softened the record.',
+          de: 'Ein Jahr nach 1961 warf ein Angestellter der Hausverwaltung noch einen prüfenden Blick auf deinen Briefkasten; erst stille Jahre der Regelmäßigkeit glätteten die Akte.',
+        });
+      }
+      return lines;
     },
     choices: [
       {
@@ -1437,7 +1505,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
     paragraphs: (state) => {
       const knewOtto = state.knownCharacters.some((c) => c.id === 'otto');
       const knewSabine = state.knownCharacters.some((c) => c.id === 'sabine');
-      return [
+      const heatTier = getHeatTier(getGlobalHeat(state));
+      const lines = [
         {
           en: 'May 1973. You are thirty-two. Under new Four-Power transit treaties, West Berlin relatives queue for day permits across Friedrichstraße—yet ordinary East Berliners your age still cannot obtain an exit visa west.',
           de: 'Mai 1973. Du bist zweiunddreißig. Nach den neuen Verträgen stehen West-Berliner Verwandte für Tagesbesuche an der Friedrichstraße Schlange – doch Ost-Berlinern in deinem Alter bleibt jede Ausreise weiter verwehrt.',
@@ -1461,6 +1530,13 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
               de: 'Draußen auf der Schönhauser Allee wenden die Straßenbahnen noch immer drei Querstraßen vor dem Betonstreifen.',
             },
       ];
+      if (heatTier === 'high' || heatTier === 'very_high') {
+        lines.push({
+          en: 'Even a decade later, two letters from Anna arrive with neatly resealed envelopes—proof that somewhere in a filing room, your 1961 address never quite vanished from the index cards.',
+          de: 'Noch ein Jahrzehnt später treffen zwei Briefe von Anna mit sauber nachgeklebtem Umschlag ein – Zeichen dafür, dass deine Karteikarte aus dem Jahr 1961 nie ganz verschwunden ist.',
+        });
+      }
+      return lines;
     },
     choices: [
       {
@@ -1490,7 +1566,8 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
       const keptBond =
         Boolean(state.storyFlags.camp_e_maintained_contact_60s) ||
         (state.annaProfile?.closeness ?? 80) >= 75;
-      return [
+      const heatTier = getHeatTier(getGlobalHeat(state));
+      const lines = [
         {
           en: 'October 1982. Forty-one years old. Silver threads show above Dieter’s ears when he visits for coffee, and younger colleagues whisper cautiously about peace candles at Gethsemane Church down the street.',
           de: 'Oktober 1982. Einundvierzig Jahre alt. An Dieters Schläfen zeigt sich Grau, wenn er abends auf einen Kaffee heraufkommt, und jüngere Kollegen flüstern über Friedensgebete in der Gethsemanekirche.',
@@ -1505,6 +1582,13 @@ export const CAMPAIGN_NODES: Record<string, StoryNode> = {
               de: 'Der Alltag wurde zu Schichten, Kohlenlieferungen und stillen Abenden – doch Annas Foto vom Müggelsee von 1960 steht noch immer hinter dem Glas deines Bücherregals.',
             },
       ];
+      if (heatTier === 'high' || heatTier === 'very_high') {
+        lines.push({
+          en: 'When Dieter glances toward the streetlamp outside your curtain, you both still laugh wryly about the grey file they kept on you back in 1961—a reminder that patience outlasts suspicion, even when ink fades slowly.',
+          de: 'Als Dieter zur Straßenlaterne vor deinem Vorhang blickt, lächelt ihr beide leise über jene graue Akte aus dem Jahr 1961 – ein Zeichen dafür, dass Geduld am Ende länger hält als jeder Verdacht.',
+        });
+      }
+      return lines;
     },
     choices: [
       {

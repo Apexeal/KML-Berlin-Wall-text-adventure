@@ -11,6 +11,7 @@ import {
   hasGarageKlausFriendship,
   isGarageKlausAvailableNow,
 } from '../engine/carSmugglingHelpers';
+import { shouldTriggerPostalInspection } from '../engine/correspondenceManager';
 
 /**
  * Data-driven story event registry.
@@ -376,6 +377,16 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     targetNodeId: 'event_car_comm_3',
   },
   {
+    id: 'ev_postal_inspection_letter',
+    context: 'wake',
+    oneTime: true,
+    priority: 86,
+    condition: {
+      custom: (s) => shouldTriggerPostalInspection(s),
+    },
+    targetNodeId: 'event_postal_inspection_letter',
+  },
+  {
     id: 'ev_wake_unread_mail',
     context: 'wake',
     oneTime: false,
@@ -385,6 +396,18 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
       hasFlags: { unread_mail_arrived: true },
     },
     targetNodeId: 'event_morning_letter_arrival',
+  },
+  {
+    id: 'ev_home_unexpected_letter',
+    context: 'home',
+    oneTime: false,
+    priority: 80,
+    cooldownDays: 1,
+    condition: {
+      hasFlags: { unread_mail_arrived: true },
+      timePeriods: ['afternoon', 'evening'],
+    },
+    targetNodeId: 'event_unexpected_letter_arrival',
   },
 
   // =========================================================================

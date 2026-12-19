@@ -376,6 +376,7 @@ export interface StoryEffect {
   scheduleLetter?: {
     letterId: string;
     delayDays: number;
+    deliverPeriod?: TimePeriod;
     journalId?: string;
   };
   markLettersRead?: string[];

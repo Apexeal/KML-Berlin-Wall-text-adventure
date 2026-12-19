@@ -296,7 +296,7 @@ export const DossierModal: React.FC<DossierModalProps> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="space-y-2 md:border-r md:border-[#CFC5B2] md:pr-4">
+                <div className="space-y-5 md:border-r md:border-[#CFC5B2] md:pr-4">
                   {filteredLetters.length === 0 ? (
                     <p className="text-sm text-[#777164]">
                       {language === 'de'
@@ -304,68 +304,178 @@ export const DossierModal: React.FC<DossierModalProps> = ({
                         : 'No letters in this view.'}
                     </p>
                   ) : (
-                    filteredLetters.map((letter) => {
-                      const isSelected = selectedLetter?.id === letter.id;
-                      return (
-                        <button
-                          key={letter.id}
-                          type="button"
-                          onClick={() => handleSelectLetter(letter.id)}
-                          className={`w-full text-left p-3 border transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#A69A7C]/25 border-[#873F3B]'
-                              : 'bg-[#A69A7C]/15 border-[#D7CEBC] hover:bg-[#EFE8DA]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 font-archival text-[11px] text-[#777164]">
-                            <span>{formatShortDate(letter.date, language)}</span>
-                            {!letter.read ? (
-                              <span className="text-[#873F3B] font-medium uppercase">
-                                {language === 'de' ? 'Ungelesen' : 'Unread'}
-                              </span>
-                            ) : (
-                              <span>
-                                {letter.direction === 'incoming'
-                                  ? language === 'de'
-                                    ? 'Eingang'
-                                    : 'Received'
-                                  : language === 'de'
-                                    ? 'Gesendet'
-                                    : 'Sent'}
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-medium text-sm text-[#34332E] mt-1">
-                            {localize(letter.subject, language, state)}
-                          </p>
-                          <p className="text-xs text-[#5C564E] mt-0.5">
-                            {letter.direction === 'incoming'
-                              ? `${language === 'de' ? 'Von' : 'From'}: ${localize(letter.sender, language, state)}`
-                              : `${language === 'de' ? 'An' : 'To'}: ${localize(letter.recipient, language, state)}`}
-                          </p>
-                        </button>
-                      );
-                    })
+                    <>
+                      {(letterFilter === 'all' || letterFilter === 'incoming') && (
+                        <section className="space-y-2">
+                          <h3 className="font-archival text-[11px] uppercase tracking-wider text-[#777164] border-b border-[#CFC5B2] pb-1">
+                            {language === 'de'
+                              ? 'Empfangen von Anna'
+                              : 'Received from Anna'}
+                          </h3>
+                          {filteredLetters
+                            .filter((l) => l.direction === 'incoming')
+                            .map((letter) => {
+                              const isSelected = selectedLetter?.id === letter.id;
+                              const written = letter.writtenDate ?? letter.date;
+                              const received = letter.receivedDate ?? letter.date;
+                              return (
+                                <button
+                                  key={letter.id}
+                                  type="button"
+                                  onClick={() => handleSelectLetter(letter.id)}
+                                  className={`w-full text-left p-3 border transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-[#A69A7C]/25 border-[#873F3B]'
+                                      : 'bg-[#A69A7C]/15 border-[#D7CEBC] hover:bg-[#EFE8DA]'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 font-archival text-[11px] text-[#777164]">
+                                    <span>
+                                      {language === 'de' ? 'Erh.' : 'Rcvd'}{' '}
+                                      {formatShortDate(received, language)}
+                                    </span>
+                                    {!letter.read ? (
+                                      <span className="text-[#873F3B] font-medium uppercase">
+                                        {language === 'de' ? 'Ungelesen' : 'Unread'}
+                                      </span>
+                                    ) : (
+                                      <span>
+                                        {language === 'de' ? 'Gelesen' : 'Read'}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="font-medium text-sm text-[#34332E] mt-1">
+                                    {localize(letter.subject, language, state)}
+                                  </p>
+                                  <p className="font-archival text-[10.5px] text-[#777164] mt-0.5">
+                                    {language === 'de' ? 'Verf.' : 'Written'}{' '}
+                                    {formatShortDate(written, language)}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                        </section>
+                      )}
+
+                      {(letterFilter === 'all' || letterFilter === 'outgoing') &&
+                        filteredLetters.some((l) => l.direction === 'outgoing') && (
+                          <section className="space-y-2">
+                            <h3 className="font-archival text-[11px] uppercase tracking-wider text-[#777164] border-b border-[#CFC5B2] pb-1">
+                              {language === 'de'
+                                ? 'Von dir gesendet'
+                                : 'Sent Letters (Your Copies)'}
+                            </h3>
+                            {filteredLetters
+                              .filter((l) => l.direction === 'outgoing')
+                              .map((letter) => {
+                                const isSelected = selectedLetter?.id === letter.id;
+                                const written = letter.writtenDate ?? letter.date;
+                                return (
+                                  <button
+                                    key={letter.id}
+                                    type="button"
+                                    onClick={() => handleSelectLetter(letter.id)}
+                                    className={`w-full text-left p-3 border transition-colors cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-[#A69A7C]/25 border-[#873F3B]'
+                                        : 'bg-[#A69A7C]/15 border-[#D7CEBC] hover:bg-[#EFE8DA]'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2 font-archival text-[11px] text-[#777164]">
+                                      <span>{formatShortDate(written, language)}</span>
+                                      <span>
+                                        {language === 'de' ? 'Gesendet' : 'Sent'}
+                                      </span>
+                                    </div>
+                                    <p className="font-medium text-sm text-[#34332E] mt-1">
+                                      {localize(letter.subject, language, state)}
+                                    </p>
+                                  </button>
+                                );
+                              })}
+                          </section>
+                        )}
+                    </>
                   )}
                 </div>
 
                 <div className="md:col-span-2">
                   {selectedLetter ? (
                     <article className="bg-[#A69A7C]/15 border border-[#3D484C]/40 p-6">
-                      <div className="border-b border-[#DFD7C6] pb-4 mb-5">
-                        <p className="font-archival text-xs text-[#777164]">
-                          {formatShortDate(selectedLetter.date, language)} ·{' '}
-                          {localize(selectedLetter.postmark, language, state)}
-                        </p>
-                        <h3 className="font-display text-xl font-semibold text-[#34332E] mt-1">
+                      <div className="border-b border-[#DFD7C6] pb-4 mb-5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-archival text-xs text-[#777164]">
+                          <span>
+                            {localize(selectedLetter.postmark, language, state)}
+                          </span>
+                          <span
+                            className={
+                              !selectedLetter.read
+                                ? 'text-[#873F3B] font-medium uppercase'
+                                : ''
+                            }
+                          >
+                            {!selectedLetter.read
+                              ? language === 'de'
+                                ? 'Ungelesen'
+                                : 'Unread'
+                              : selectedLetter.direction === 'incoming'
+                                ? language === 'de'
+                                  ? 'Empfangen · Gelesen'
+                                  : 'Received · Read'
+                                : language === 'de'
+                                  ? 'Gesendete Abschrift'
+                                  : 'Sent Copy'}
+                          </span>
+                        </div>
+                        <h3 className="font-display text-xl font-semibold text-[#34332E]">
                           {localize(selectedLetter.subject, language, state)}
                         </h3>
-                        <p className="text-xs text-[#5C564E] mt-1">
-                          {language === 'de' ? 'Absender' : 'From'}:{' '}
-                          {localize(selectedLetter.sender, language, state)} ·{' '}
-                          {language === 'de' ? 'Empfänger' : 'To'}:{' '}
-                          {localize(selectedLetter.recipient, language, state)}
-                        </p>
+                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 font-archival text-xs text-[#5C564E] pt-1">
+                          <div>
+                            <dt className="inline uppercase tracking-wider text-[#777164] mr-1.5">
+                              {language === 'de' ? 'Absender:' : 'From:'}
+                            </dt>
+                            <dd className="inline">
+                              {localize(selectedLetter.sender, language, state)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline uppercase tracking-wider text-[#777164] mr-1.5">
+                              {language === 'de' ? 'Empfänger:' : 'To:'}
+                            </dt>
+                            <dd className="inline">
+                              {localize(selectedLetter.recipient, language, state)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline uppercase tracking-wider text-[#777164] mr-1.5">
+                              {language === 'de' ? 'Verfasst:' : 'Written:'}
+                            </dt>
+                            <dd className="inline">
+                              {formatShortDate(
+                                selectedLetter.writtenDate ?? selectedLetter.date,
+                                language
+                              )}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="inline uppercase tracking-wider text-[#777164] mr-1.5">
+                              {selectedLetter.direction === 'incoming'
+                                ? language === 'de'
+                                  ? 'Erhalten:'
+                                  : 'Received:'
+                                : language === 'de'
+                                  ? 'Abgesandt:'
+                                  : 'Dispatched:'}
+                            </dt>
+                            <dd className="inline">
+                              {formatShortDate(
+                                selectedLetter.receivedDate ?? selectedLetter.date,
+                                language
+                              )}
+                            </dd>
+                          </div>
+                        </dl>
                       </div>
                       <div className="space-y-4 text-[15.5px] leading-relaxed text-[#25211C] whitespace-pre-line">
                         {localize(selectedLetter.body, language, state)}

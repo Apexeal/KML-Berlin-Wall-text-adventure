@@ -4,6 +4,8 @@ import { CAR_SMUGGLING_NODES } from './carSmugglingNodes';
 import { STORY_EVENTS } from './storyEvents';
 import { selectStoryEvent } from '../engine/eventSystem';
 import { formatShortDate, isWeekday } from '../engine/storyEngine';
+import { getHeatAtmosphericObservation } from '../engine/heatSystem';
+import { getContextualAnnaLetterNote } from '../engine/correspondenceManager';
 import { StoryNode } from '../types/game';
 
 export const STORY_NODES: Record<string, StoryNode> = {
@@ -558,6 +560,11 @@ export const STORY_NODES: Record<string, StoryNode> = {
         });
       }
 
+      const heatCue = getHeatAtmosphericObservation(state);
+      if (heatCue) {
+        lines.push(heatCue);
+      }
+
       return lines;
     },
     choices: [
@@ -669,7 +676,9 @@ export const STORY_NODES: Record<string, StoryNode> = {
         condition: {
           timePeriods: ['afternoon', 'evening'],
         },
-        nextNodeId: 'apartment_stay_home',
+        nextNodeId: (s) =>
+          selectStoryEvent('home', s, STORY_EVENTS, 'apartment_stay_home')
+            .targetNodeId,
         effects: {
           setLocation: 'apartment',
         },
@@ -2198,16 +2207,21 @@ export const STORY_NODES: Record<string, StoryNode> = {
     onEnterEffects: {
       setFlags: { unread_mail_arrived: false },
     },
-    paragraphs: [
-      {
-        en: 'Downstairs by the wooden letterboxes, an unstamped slip or relayed parcel from Potsdam sits waiting for you with Anna’s familiar slanted handwriting inside. You slip it into your coat pocket before Herr Böttcher steps out into the corridor and read it once you are back behind your own locked door.',
-        de: 'Unten bei den Briefkästen liegt ein über Potsdam weitergereichter Brief mit Annas vertrauter schräger Handschrift. Du steckst ihn rasch ein, bevor Herr Böttcher in den Flur tritt, und liest ihn erst hinter deiner eigenen verschlossenen Tür.',
-      },
-      {
+    paragraphs: (state) => {
+      const lines = [
+        {
+          en: 'Downstairs by the wooden letterboxes, an unstamped slip or relayed parcel from Potsdam sits waiting for you with Anna’s familiar slanted handwriting inside. You slip it into your coat pocket before Herr Böttcher steps out into the corridor and read it once you are back behind your own locked door.',
+          de: 'Unten bei den Briefkästen liegt ein über Potsdam weitergereichter Brief mit Annas vertrauter schräger Handschrift. Du steckst ihn rasch ein, bevor Herr Böttcher in den Flur tritt, und liest ihn erst hinter deiner eigenen verschlossenen Tür.',
+        },
+      ];
+      const reflection = getContextualAnnaLetterNote(state);
+      if (reflection) lines.push(reflection);
+      lines.push({
         en: 'The full letter is now archived in your Dossier under Correspondence.',
         de: 'Der vollständige Brief liegt nun in deiner Akte unter „Briefwechsel“.',
-      },
-    ],
+      });
+      return lines;
+    },
     choices: [
       {
         id: 'morning_letter_ok',
@@ -2219,6 +2233,82 @@ export const STORY_NODES: Record<string, StoryNode> = {
         effects: {
           relationshipDelta: 4,
         },
+      },
+    ],
+  },
+
+  event_unexpected_letter_arrival: {
+    id: 'event_unexpected_letter_arrival',
+    locationId: 'apartment',
+    onEnterEffects: {
+      setFlags: { unread_mail_arrived: false },
+    },
+    paragraphs: (state) => {
+      const isEvening = state.timePeriod === 'evening';
+      const lines = [
+        isEvening
+          ? {
+              en: 'Returning to the landing after dusk, you find a soft tap on your door: Frau Lindner holds out a folded envelope handed over by the late-shift postal carrier through Potsdam. Even in dim hallway light, Anna’s handwriting stands out unmistakably.',
+              de: 'Als du nach Einbruch der Dunkelheit heimkehrst, klopft es leise an deiner Tür: Frau Lindner reicht dir einen gefalteten Brief, den der späte Postbote noch vorbeigebracht hat. Schon im Dämmerlicht erkennst du Annas Handschrift sofort.',
+            }
+          : {
+              en: 'Unexpectedly early in the afternoon post, a slim envelope slides into the stairwell slot carrying Anna’s slanted script and a smudged Charlottenburg–Potsdam postmark.',
+              de: 'Unerwartet früh in der Nachmittagspost gleitet ein schmaler Umschlag in den Briefkasten – Annas schräge Handschrift unter einem verwischten Stempel aus Charlottenburg und Potsdam.',
+            },
+      ];
+      const reflection = getContextualAnnaLetterNote(state);
+      if (reflection) lines.push(reflection);
+      lines.push({
+        en: 'Her letter remains unread inside Correspondence in your Dossier until you open it.',
+        de: 'Der Brief bleibt ungelesen unter „Briefwechsel“ in deiner Akte, bis du ihn öffnest.',
+      });
+      return lines;
+    },
+    choices: [
+      {
+        id: 'unexpected_letter_ok',
+        text: {
+          en: 'Place the envelope inside your biscuit tin and step into your room',
+          de: 'Den Umschlag zu den anderen Briefen legen und ins Zimmer gehen',
+        },
+        nextNodeId: 'apartment_stay_home',
+        effects: {
+          relationshipDelta: 3,
+        },
+      },
+    ],
+  },
+
+  event_postal_inspection_letter: {
+    id: 'event_postal_inspection_letter',
+    locationId: 'apartment',
+    time: '07:12',
+    timePeriod: 'morning',
+    onEnterEffects: {
+      markEventTriggered: 'ev_postal_inspection_letter',
+      officialAttentionDelta: 5,
+      unlockLetters: ['anna_censor_warning_note'],
+      addJournalEntries: ['postal_scrutiny'],
+      setFlags: { unread_mail_arrived: true },
+    },
+    paragraphs: [
+      {
+        en: 'Among the morning circulars sits an envelope from Charlottenburg whose gummed flap ripples faintly along the paper edge—unmistakably steamed open and pressed shut again at a sorting desk.',
+        de: 'Zwischen den morgendlichen Drucksachen liegt ein Brief aus Charlottenburg, dessen Lasche leicht wellig nach Wasserdampf verzogen ist – unverkennbar geöffnet und wieder zugeklebt.',
+      },
+      {
+        en: 'Nothing was confiscated; Anna’s warning letter still reached your hands intact. Yet someone at the district mail office has paused long enough over your correspondence to note your address.',
+        de: 'Nichts wurde beschlagnahmt – Annas Warnbrief hat dich vollständig erreicht. Doch jemand bei der Postprüfung hat deine Anschrift nun genauer zur Kenntnis genommen.',
+      },
+    ],
+    choices: [
+      {
+        id: 'postal_inspection_ack',
+        text: {
+          en: 'Slip the opened envelope quietly into your coat and resolve to be careful in open mail',
+          de: 'Den geöffneten Umschlag still einstecken und künftig vorsichtiger schreiben',
+        },
+        nextNodeId: 'daily_hub',
       },
     ],
   },
@@ -2832,6 +2922,7 @@ export const STORY_NODES: Record<string, StoryNode> = {
           scheduleLetter: {
             letterId: 'anna_aug29_relay',
             delayDays: 2,
+            deliverPeriod: 'afternoon',
           },
           removeInventory: ['stationery'],
           advancePeriod: true,
@@ -2857,6 +2948,134 @@ export const STORY_NODES: Record<string, StoryNode> = {
           annaClosenessDelta: 3,
           annaTrustDelta: 2,
           unlockLetters: ['player_postcard_reassure'],
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_wall_klaus_letter',
+        text: {
+          en: 'Tell Anna about your loyal coworker Klaus Richter from Treptow Depot',
+          de: 'Anna von deinem verlässlichen Kollegen Klaus Richter aus dem Werk Treptow erzählen',
+        },
+        condition: {
+          custom: (s) =>
+            Boolean(
+              s.knownCharacters.some((c) => c.id === 'klaus') &&
+                !s.storyFlags?.letter_written_wall_klaus
+            ),
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_wall_klaus: true },
+          annaClosenessDelta: 4,
+          annaTrustDelta: 3,
+          unlockLetters: ['player_wall_klaus_letter'],
+          scheduleLetter: {
+            letterId: 'anna_wall_klaus_reply',
+            delayDays: 3,
+            deliverPeriod: 'evening',
+          },
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_car_wait_letter',
+        text: {
+          en: 'Write cautiously about waiting on an honest mechanic’s quiet word',
+          de: 'Vorsichtig über das Warten auf das ruhige Wort eines Mechanikers schreiben',
+        },
+        condition: {
+          custom: (s) =>
+            Boolean(
+              (s.storyFlags?.met_klaus_mechanic ||
+                s.storyFlags?.car_smuggling_waiting) &&
+                !s.storyFlags?.letter_written_car_wait
+            ),
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_car_wait: true },
+          annaClosenessDelta: 4,
+          annaTrustDelta: 3,
+          unlockLetters: ['player_car_wait_letter'],
+          scheduleLetter: {
+            letterId: 'anna_car_wait_reply',
+            delayDays: 3,
+            deliverPeriod: 'afternoon',
+          },
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_patience_letter',
+        text: {
+          en: 'Write honestly about keeping patience even if this lasts beyond autumn',
+          de: 'Ehrlich über deinen langen Atem schreiben – selbst wenn es länger als diesen Herbst dauert',
+        },
+        condition: {
+          minDay: 14,
+          notFlags: ['letter_written_patience'],
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_patience: true },
+          annaClosenessDelta: 5,
+          annaTrustDelta: 4,
+          unlockLetters: ['player_patience_letter'],
+          scheduleLetter: {
+            letterId: 'anna_patience_reply',
+            delayDays: 3,
+            deliverPeriod: 'evening',
+          },
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_general_reassure_letter',
+        text: {
+          en: 'Send a warm everyday check-in note across the city',
+          de: 'Ein warmes Alltags-Lebenszeichen quer durch die Stadt schicken',
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true },
+          annaClosenessDelta: 2,
+          annaTrustDelta: 2,
+          unlockLetters: ['player_general_reassure_letter'],
+          scheduleLetter: {
+            letterId: 'anna_general_reassure_reply',
+            delayDays: 3,
+            deliverPeriod: 'afternoon',
+          },
+          removeInventory: ['stationery'],
+          advancePeriod: true,
+        },
+      },
+      {
+        id: 'write_risky_urgent_letter',
+        text: {
+          en: 'Risk writing openly about patrol timings and crossing past the wire (postal scrutiny risk)',
+          de: 'Offen über Streifenzeiten und einen Weg über den Draht schreiben (Risiko bei Postkontrolle)',
+        },
+        hint: {
+          en: 'May draw postal inspection and increase official suspicion',
+          de: 'Kann eine Postkontrolle und erhöhte Aufmerksamkeit auslösen',
+        },
+        condition: {
+          notFlags: ['letter_written_risky_urgent'],
+        },
+        nextNodeId: 'daily_hub',
+        effects: {
+          setFlags: { wrote_letter_today: true, letter_written_risky_urgent: true },
+          annaClosenessDelta: 2,
+          annaTrustDelta: -3,
+          behaviorTags: ['unusualMailCount'],
+          officialAttentionDelta: 4,
+          unlockLetters: ['player_risky_urgent_letter'],
           removeInventory: ['stationery'],
           advancePeriod: true,
         },
@@ -3658,7 +3877,6 @@ export const STORY_NODES: Record<string, StoryNode> = {
         nextNodeId: 'daily_hub',
         effects: {
           annaClosenessDelta: 4,
-          markLettersRead: ['anna_oct_autumn_news'],
         },
       },
     ],
