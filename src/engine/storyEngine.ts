@@ -1027,7 +1027,7 @@ function advanceSingleMorning(state: GameState): GameState {
 function shouldPauseMultiDayAdvance(state: GameState): boolean {
   if (state.storyFlags.unread_mail_arrived) return true;
   if (
-    state.dayNumber >= 3 &&
+    state.dayNumber >= 2 &&
     !state.triggeredEventIds.includes('ev_schumann_radio_broadcast')
   ) {
     return true;
@@ -1054,7 +1054,7 @@ function shouldPauseMultiDayAdvance(state: GameState): boolean {
     return true;
   }
   if (
-    state.dayNumber >= 42 &&
+    state.dayNumber >= 14 &&
     state.storyFlags?.klaus_wants_escape &&
     !state.storyFlags?.klaus_stage5_resolved &&
     !state.triggeredEventIds.includes('ev_oct_klaus_decision')
@@ -1068,7 +1068,7 @@ function shouldPauseMultiDayAdvance(state: GameState): boolean {
     return true;
   }
   if (
-    state.dayNumber >= 8 &&
+    state.dayNumber >= 2 &&
     !state.storyFlags?.zipline_hint_received &&
     !state.triggeredEventIds.includes('ev_zipline_letter_1')
   ) {
@@ -1076,80 +1076,80 @@ function shouldPauseMultiDayAdvance(state: GameState): boolean {
   }
   const lastZipDay = Number(state.storyFlags?.zipline_last_letter_day ?? 0);
   if (
-    state.dayNumber >= 15 &&
+    state.dayNumber >= 4 &&
     state.storyFlags?.zipline_hint_received &&
     !state.storyFlags?.zipline_idea_revealed &&
-    state.dayNumber - lastZipDay >= 6 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_letter_2')
   ) {
     return true;
   }
   if (
-    state.dayNumber >= 19 &&
+    state.dayNumber >= 6 &&
     state.storyFlags?.zipline_rejected_idea &&
     state.storyFlags?.zipline_closed_permanently &&
     !state.storyFlags?.zipline_rejection_acknowledged &&
-    state.dayNumber - lastZipDay >= 4 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_rejected_reply')
   ) {
     return true;
   }
   if (
-    state.dayNumber >= 21 &&
+    state.dayNumber >= 7 &&
     state.storyFlags?.zipline_concern_expressed &&
     !state.storyFlags?.zipline_concern_revisit_done &&
     !state.storyFlags?.zipline_closed_permanently &&
-    state.dayNumber - lastZipDay >= 5 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_concern_followup')
   ) {
     return true;
   }
   if (
-    state.dayNumber >= 27 &&
+    state.dayNumber >= 9 &&
     state.storyFlags?.zipline_developing &&
     !state.storyFlags?.zipline_plan_concrete &&
     !state.storyFlags?.zipline_closed_permanently &&
-    state.dayNumber - lastZipDay >= 5 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_letter_3')
   ) {
     return true;
   }
   if (
-    state.dayNumber >= 35 &&
+    state.dayNumber >= 12 &&
     state.storyFlags?.zipline_plan_concrete &&
     !state.storyFlags?.zipline_progress_received &&
     !state.storyFlags?.zipline_closed_permanently &&
-    state.dayNumber - lastZipDay >= 6 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_letter_4')
   ) {
     return true;
   }
   if (
-    state.dayNumber >= 43 &&
+    state.dayNumber >= 15 &&
     state.storyFlags?.zipline_progress_received &&
     !state.storyFlags?.zipline_doubts_received &&
     !state.storyFlags?.zipline_closed_permanently &&
-    state.dayNumber - lastZipDay >= 6 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_letter_5')
   ) {
     return true;
   }
   if (
-    state.dayNumber >= 53 &&
+    state.dayNumber >= 18 &&
     state.storyFlags?.zipline_doubts_received &&
     !state.storyFlags?.zipline_opportunity_proposed &&
     !state.storyFlags?.zipline_closed_permanently &&
-    state.dayNumber - lastZipDay >= 6 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_letter_6')
   ) {
     return true;
   }
   if (
-    state.dayNumber >= 58 &&
+    state.dayNumber >= 21 &&
     state.storyFlags?.zipline_opportunity_accepted &&
     !state.storyFlags?.zipline_final_letter_received &&
     !state.storyFlags?.zipline_closed_permanently &&
-    state.dayNumber - lastZipDay >= 4 &&
+    state.dayNumber - lastZipDay >= 2 &&
     !state.triggeredEventIds.includes('ev_zipline_letter_7')
   ) {
     return true;
@@ -1414,20 +1414,13 @@ export function applyEffects(
   }
 
   if (effects.initTunnelWait && !next.storyFlags.tunnel_wait_initialized) {
-    // Roll random 14–28 day duration once and persist it in storyFlags so save/load never rerolls.
-    const duration = 14 + Math.floor(Math.random() * 15);
+    // Tight 5–9 day waiting window tuned for a 20–30 minute playthrough.
+    const duration = 5 + Math.floor(Math.random() * 5);
     const startDay = next.dayNumber;
     const completionDay = startDay + duration;
-    // Irregular update cadence: first two close together, followed by a quiet stretch and temporary delay.
-    const update1Day = startDay + Math.max(2, Math.floor(duration * 0.16));
-    const update2Day = Math.max(
-      update1Day + 2,
-      startDay + Math.max(4, Math.floor(duration * 0.28))
-    );
-    const update3Day = Math.max(
-      update2Day + 5,
-      completionDay - Math.max(3, Math.floor(duration * 0.2))
-    );
+    const update1Day = startDay + 1;
+    const update2Day = Math.min(completionDay - 2, startDay + 2 + Math.floor(Math.random() * 2));
+    const update3Day = Math.min(completionDay - 1, Math.max(update2Day + 1, completionDay - 2));
 
     next.storyFlags.tunnel_wait_initialized = true;
     next.storyFlags.tunnel_wait_duration_days = duration;
@@ -1442,28 +1435,22 @@ export function applyEffects(
     effects.initCarSmugglingWait &&
     !next.storyFlags.car_wait_initialized
   ) {
-    // Variable 11–23 day duration rolled once and persisted so save/load never rerolls.
-    const duration = 11 + Math.floor(Math.random() * 13);
+    // Tight 5–8 day waiting window tuned for a 20–30 minute playthrough.
+    const duration = 5 + Math.floor(Math.random() * 4);
     const startDay = next.dayNumber;
     const opportunityDay = startDay + duration;
 
-    // Shuffle all 3 communication methods (direct, klaus_relay, intermediary) so all 3 appear across irregular updates.
+    // Shuffle all 3 communication methods (direct, klaus_relay, intermediary) so all 3 appear across updates.
     const methods = ['intermediary', 'klaus_relay', 'direct'];
     for (let i = methods.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [methods[i], methods[j]] = [methods[j], methods[i]];
     }
 
-    const comm1Day = startDay + 2 + Math.floor(Math.random() * 2);
-    const comm2Day = comm1Day + 2 + Math.floor(Math.random() * 3);
-    const revealDay = Math.min(
-      opportunityDay - 3,
-      Math.max(comm2Day + 2, startDay + Math.floor(duration * 0.62))
-    );
-    const comm3Day = Math.min(
-      opportunityDay - 1,
-      revealDay + 1 + Math.floor(Math.random() * 2)
-    );
+    const comm1Day = startDay + 1;
+    const comm2Day = startDay + 2;
+    const revealDay = Math.min(opportunityDay - 2, startDay + 3);
+    const comm3Day = Math.min(opportunityDay - 1, revealDay + 1);
 
     next.storyFlags.car_wait_initialized = true;
     next.storyFlags.car_smuggling_waiting = true;

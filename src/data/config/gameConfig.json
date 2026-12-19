@@ -27,8 +27,8 @@
     }
   },
   "correspondence": {
-    "minimumLetterIntervalDays": 5,
+    "minimumLetterIntervalDays": 3,
     "postalInspectionHeatDelta": 5,
-    "defaultReplyDelayDays": 3
+    "defaultReplyDelayDays": 2
   }
 }

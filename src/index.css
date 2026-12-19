@@ -19,14 +19,14 @@
 
   html {
     font-family: var(--font-typewriter);
-    background-color: #20272B;
+    background-color: #191E21;
     color: #D5D0C2;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #20272B;
+    background-color: #191E21;
   }
 }
 
@@ -64,22 +64,83 @@
   margin-left: 2px;
   vertical-align: text-bottom;
   background-color: #873F3B;
-  animation: typewriter-cursor-blink 0.9s steps(1, end) infinite;
+  animation: typewriter-cursor-blink 0.88s steps(1, end) infinite;
 }
 
 @keyframes paper-passage-enter {
   from {
-    opacity: 0.72;
-    transform: translateY(3px);
+    opacity: 0.85;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .passage-enter {
-  animation: paper-passage-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: paper-passage-enter 160ms ease-out;
+}
+
+/* Physical Typewriter Sheet Transitions */
+@keyframes sheet-roller-advance {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  100% {
+    transform: translate3d(0, -24px, 0) rotate(0deg);
+  }
+}
+
+@keyframes sheet-feed-eject {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg);
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -112%, 0) rotate(-0.55deg);
+    opacity: 0.88;
+  }
+}
+
+@keyframes sheet-fresh-insert {
+  0% {
+    transform: translate3d(0, 108%, 0) rotate(0.45deg);
+    opacity: 0.96;
+  }
+  78% {
+    transform: translate3d(0, -5px, 0) rotate(-0.08deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.sheet-phase-idle {
+  transform: translate3d(0, 0, 0) rotate(0deg);
+}
+
+.sheet-phase-advance {
+  animation: sheet-roller-advance 180ms cubic-bezier(0.32, 0.04, 0.35, 1) forwards;
+  will-change: transform;
+}
+
+.sheet-phase-eject {
+  animation: sheet-feed-eject 460ms cubic-bezier(0.42, 0, 0.72, 0.25) forwards;
+  will-change: transform, opacity;
+}
+
+.sheet-phase-pause {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sheet-phase-insert {
+  animation: sheet-fresh-insert 460ms cubic-bezier(0.16, 0.88, 0.28, 1) forwards;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -87,39 +148,146 @@
     animation: none;
     opacity: 1;
   }
-  .passage-enter {
+  .passage-enter,
+  .sheet-phase-advance,
+  .sheet-phase-eject,
+  .sheet-phase-insert {
     animation: none;
   }
 }
 
-/* Tactile Typewriter Desk & Physical Sheet Styles */
+/* Tactile Typewriter Desk Surface */
 .typewriter-desk {
-  background-color: #20272B;
-  background-image: radial-gradient(
-    ellipse at 50% 0%,
-    rgba(61, 72, 76, 0.28) 0%,
-    rgba(32, 39, 43, 0.96) 72%
-  );
+  background-color: #191E21;
+  background-image:
+    radial-gradient(
+      ellipse 78% 58% at 50% 18%,
+      rgba(56, 65, 69, 0.36) 0%,
+      rgba(29, 35, 39, 0.88) 58%,
+      rgba(17, 20, 22, 0.99) 100%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23d)' opacity='0.03'/%3E%3C/svg%3E");
 }
 
+/* Typewriter Top Mechanical Assembly */
+.typewriter-chassis {
+  background:
+    linear-gradient(
+      180deg,
+      #343B3E 0%,
+      #23292C 26%,
+      #1A1F22 68%,
+      #14181A 100%
+    );
+  border-top: 1px solid rgba(166, 154, 124, 0.22);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.typewriter-platen-roller {
+  background:
+    linear-gradient(
+      180deg,
+      #15181A 0%,
+      #2C3133 24%,
+      #1F2325 52%,
+      #0D1011 100%
+    );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.1),
+    0 2px 5px rgba(0, 0, 0, 0.65);
+}
+
+.typewriter-platen-knob {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      #2D3234 0px,
+      #2D3234 2px,
+      #121516 2px,
+      #121516 4px
+    );
+  border: 1px solid rgba(166, 154, 124, 0.22);
+  box-shadow:
+    inset 1px 0 2px rgba(255, 255, 255, 0.09),
+    0 3px 8px rgba(0, 0, 0, 0.62);
+}
+
+.typewriter-bail-bar {
+  background:
+    linear-gradient(
+      180deg,
+      #B5AE9E 0%,
+      #7F7A6E 48%,
+      #4A4842 100%
+    );
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.typewriter-pinch-roller {
+  background:
+    linear-gradient(
+      180deg,
+      #34393B 0%,
+      #1B1E20 55%,
+      #0E1011 100%
+    );
+  border: 1px solid rgba(0, 0, 0, 0.65);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.52);
+}
+
+/* Physical Aged Typewriter Sheet */
 .typewriter-paper-sheet {
   position: relative;
-  background-color: #D5D0C2;
+  background-color: #D9D4C6;
   background-image:
     linear-gradient(
       180deg,
-      rgba(32, 39, 43, 0.085) 0px,
-      rgba(32, 39, 43, 0.025) 14px,
-      transparent 42px
+      rgba(20, 23, 25, 0.16) 0px,
+      rgba(20, 23, 25, 0.055) 16px,
+      rgba(20, 23, 25, 0.012) 48px,
+      transparent 100px
     ),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
-  border: 1px solid rgba(61, 72, 76, 0.55);
+    radial-gradient(
+      ellipse 95% 42% at 50% 98%,
+      rgba(130, 118, 96, 0.14) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 38% 55% at 0% 18%,
+      rgba(138, 124, 98, 0.09) 0%,
+      transparent 75%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(120, 108, 86, 0.12) 0px,
+      transparent 18px,
+      transparent calc(100% - 18px),
+      rgba(120, 108, 86, 0.12) 100%
+    ),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      transparent 49.4%,
+      rgba(104, 94, 76, 0.045) 49.9%,
+      rgba(255, 252, 244, 0.06) 50.2%,
+      transparent 50.9%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)' opacity='0.052'/%3E%3C/svg%3E");
+  border-left: 1px solid rgba(58, 54, 46, 0.36);
+  border-right: 1px solid rgba(58, 54, 46, 0.38);
+  border-bottom: 1px solid rgba(58, 54, 46, 0.48);
   box-shadow:
-    inset 0 0 42px rgba(119, 113, 100, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    4px 5px 0 -1px #A69A7C,
-    4px 5px 0 0 rgba(32, 39, 43, 0.85),
-    0 24px 56px rgba(0, 0, 0, 0.58);
+    inset 0 12px 18px -12px rgba(0, 0, 0, 0.34),
+    inset 0 0 48px rgba(124, 112, 90, 0.18),
+    inset 1px 0 0 rgba(255, 252, 242, 0.28),
+    inset -1px 0 0 rgba(105, 95, 76, 0.18),
+    0 18px 42px rgba(0, 0, 0, 0.56),
+    0 3px 8px rgba(0, 0, 0, 0.34);
 }
 
 .typewriter-margin-rule {
@@ -127,10 +295,30 @@
   top: 0;
   bottom: 0;
   pointer-events: none;
-  border-left: 1px solid rgba(135, 63, 59, 0.26);
+  border-left: 1px solid rgba(135, 63, 59, 0.28);
 }
 
-/* Subtle aged-paper scrollbar */
+.typewriter-paper-stack-back {
+  background-color: #C3BEB0;
+  border: 1px solid rgba(35, 34, 30, 0.32);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.52);
+}
+
+.typewriter-paper-stack-mid {
+  background-color: #CDC7B8;
+  border: 1px solid rgba(35, 34, 30, 0.34);
+}
+
+.typewriter-slot-shadow {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.52) 0%,
+    rgba(0, 0, 0, 0.16) 45%,
+    transparent 100%
+  );
+}
+
+/* Subtle aged-paper scrollbar (safety fallback for narrow/archive panels) */
 .paper-scroll::-webkit-scrollbar {
   width: 6px;
 }

@@ -33,17 +33,16 @@ export function isFriedrichAvailableNow(state: GameState): boolean {
   }
 
   if (state.timePeriod === 'afternoon') {
-    // Working weekdays Mon–Fri (1..5); free Sat/Sun afternoons (6, 0) or alternating Wed
+    // Working weekdays Mon–Fri (1..5); free Sat/Sun afternoons (6, 0) and alternating weekdays
     if (dayOfWeek >= 1 && dayOfWeek <= 5) {
-      return state.dayNumber % 5 === 0; // Occasionally finishes early or runs a local errand
+      return state.dayNumber % 3 === 0;
     }
-    // Weekend family errands occasionally make him unavailable
-    return state.dayNumber % 4 !== 0;
+    return true;
   }
 
   if (state.timePeriod === 'evening') {
-    // Evenings: sometimes occupied with family dinner / children bedtime or late shift
-    return state.dayNumber % 4 !== 2;
+    // Available most evenings after family supper
+    return state.dayNumber % 5 !== 2;
   }
 
   return false;
@@ -51,7 +50,7 @@ export function isFriedrichAvailableNow(state: GameState): boolean {
 
 /**
  * Hidden friendship check for Friedrich Weber.
- * Never displayed numerically in UI. Requires multiple separate-day interactions,
+ * Never displayed numerically in UI. Requires separate-day interactions,
  * genuine ordinary time together, and remembered family/life details.
  */
 export function hasFriedrichFriendship(state: GameState): boolean {
@@ -66,11 +65,11 @@ export function hasFriedrichFriendship(state: GameState): boolean {
     Boolean(state.storyFlags?.friedrich_remembered_michael);
 
   return (
-    friedrich.trust >= 52 &&
-    interactions >= 3 &&
-    ordinaryHangs >= 2 &&
+    friedrich.trust >= 46 &&
+    interactions >= 2 &&
+    ordinaryHangs >= 1 &&
     rememberedPersonal &&
-    state.dayNumber - metDay >= 5
+    state.dayNumber - metDay >= 2
   );
 }
 
@@ -80,7 +79,7 @@ export function hasFriedrichFriendship(state: GameState): boolean {
  */
 export function isMichaelTunnelConfirmed(state: GameState): boolean {
   const metDay = Number(state.storyFlags?.friedrich_met_day ?? 999);
-  return state.dayNumber >= 14 && state.dayNumber - metDay >= 6;
+  return state.dayNumber >= 5 && state.dayNumber - metDay >= 2;
 }
 
 /**

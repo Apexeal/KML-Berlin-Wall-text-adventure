@@ -34,11 +34,7 @@ export function isGarageKlausAvailableNow(state: GameState): boolean {
   }
 
   const weekday = isWeekdayIso(state.currentDate);
-  if (weekday && state.timePeriod === 'afternoon' && state.dayNumber % 4 !== 0) {
-    return false;
-  }
-
-  if (weekday && state.timePeriod === 'morning' && state.dayNumber % 3 === 1) {
+  if (weekday && state.timePeriod === 'afternoon' && state.dayNumber % 2 === 1) {
     return false;
   }
 
@@ -62,16 +58,16 @@ export function hasGarageKlausFriendship(state: GameState): boolean {
   const daysElapsed = state.dayNumber - metDay;
 
   return (
-    interactions >= 3 &&
-    ordinaryHangs >= 2 &&
-    daysElapsed >= 5 &&
-    trust >= 58
+    interactions >= 2 &&
+    ordinaryHangs >= 1 &&
+    daysElapsed >= 2 &&
+    trust >= 48
   );
 }
 
 /**
  * If the player initially declined Klaus's serious offer, they are NOT permanently locked out.
- * Once sufficient trust remains and a couple of days pass, they can reopen the topic.
+ * Once sufficient trust remains and a day passes, they can reopen the topic.
  */
 export function canReopenGarageKlausOffer(state: GameState): boolean {
   if (!state.storyFlags?.klaus_mech_offer_declined) return false;
@@ -81,7 +77,7 @@ export function canReopenGarageKlausOffer(state: GameState): boolean {
   const klaus = state.knownCharacters.find((c) => c.id === 'klaus_mechanic');
   const trust = klaus?.trust ?? 0;
   const declinedDay = Number(state.storyFlags.klaus_mech_declined_day ?? 999);
-  return trust >= 60 && state.dayNumber - declinedDay >= 2;
+  return trust >= 52 && state.dayNumber - declinedDay >= 1;
 }
 
 export type CarSmugglingWaitStatus =

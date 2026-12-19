@@ -13,6 +13,8 @@ interface TypewriterPassageProps {
   isComplete: boolean;
   onComplete: () => void;
   onAdvanceAfterComplete?: () => void;
+  onTypingProgress?: (ratio: number) => void;
+  keyboardDisabled?: boolean;
 }
 
 interface TypewriterChoiceLineProps {
@@ -101,6 +103,8 @@ export const TypewriterPassage: React.FC<TypewriterPassageProps> = ({
   isComplete,
   onComplete,
   onAdvanceAfterComplete,
+  onTypingProgress,
+  keyboardDisabled = false,
 }) => {
   const [paraIdx, setParaIdx] = useState<number>(0);
   const [charIdx, setCharIdx] = useState<number>(0);
@@ -109,10 +113,14 @@ export const TypewriterPassage: React.FC<TypewriterPassageProps> = ({
   const paragraphsRef = useRef<string[]>(paragraphs);
   const onCompleteRef = useRef<() => void>(onComplete);
   const onAdvanceRef = useRef<(() => void) | undefined>(onAdvanceAfterComplete);
+  const onProgressRef = useRef<((ratio: number) => void) | undefined>(
+    onTypingProgress
+  );
 
   paragraphsRef.current = paragraphs;
   onCompleteRef.current = onComplete;
   onAdvanceRef.current = onAdvanceAfterComplete;
+  onProgressRef.current = onTypingProgress;
 
   const clearScheduled = useCallback(() => {
     if (timerRef.current !== null) {
@@ -175,6 +183,7 @@ export const TypewriterPassage: React.FC<TypewriterPassageProps> = ({
     if (charIdx >= currentText.length) {
       if (paraIdx < list.length - 1) {
         typewriterAudio.pauseForBreak(audioToken);
+        onProgressRef.current?.(0);
         const paragraphPause = Math.round(330 * SPEED_MULTIPLIER[textSpeed]);
         timerRef.current = window.setTimeout(() => {
           if (soundEnabled) playSubtleKeystroke(false, true);
@@ -183,11 +192,15 @@ export const TypewriterPassage: React.FC<TypewriterPassageProps> = ({
         }, paragraphPause);
       } else {
         typewriterAudio.stop(audioToken);
+        onProgressRef.current?.(0);
         completedRef.current = true;
         onCompleteRef.current();
       }
       return clearScheduled;
     }
+
+    // Approximate carriage column sweep (wraps cleanly every ~66 characters)
+    onProgressRef.current?.((charIdx % 66) / 66);
 
     if (soundEnabled) {
       typewriterAudio.start(audioToken, textSpeed);
@@ -229,6 +242,7 @@ export const TypewriterPassage: React.FC<TypewriterPassageProps> = ({
 
   // Space / Enter keyboard control to finish animation (or advance when done)
   useEffect(() => {
+    if (keyboardDisabled) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (
@@ -252,7 +266,7 @@ export const TypewriterPassage: React.FC<TypewriterPassageProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isComplete, finishImmediately]);
+  }, [isComplete, finishImmediately, keyboardDisabled]);
 
   const sizeClass = TEXT_SIZE_CLASS[textSize];
 
@@ -443,11 +457,14 @@ export const TypewriterChoiceLine: React.FC<TypewriterChoiceLineProps> = ({
       role="status"
       aria-live="polite"
       aria-label={language === 'de' ? 'Gewählte Entscheidung' : 'Selected decision'}
-      className="mt-8 pt-6 border-t border-[#3D484C]/35 w-full cursor-pointer"
+      className="mt-6 pt-5 border-t border-dashed border-[#3D484C]/40 w-full cursor-pointer"
     >
+      <span className="block font-archival text-[10.5px] uppercase tracking-[0.18em] text-[#777164] mb-1.5">
+        {language === 'de' ? 'Gewählt' : 'Recorded Decision'}
+      </span>
       <p className={`font-typewriter ${sizeClass} font-bold text-[#873F3B]`}>
         <span className="mr-2" aria-hidden="true">
-          &gt;
+          &rsaquo;
         </span>
         <span>{text.slice(0, charIdx)}</span>
         <span className="typewriter-cursor" aria-hidden="true" />

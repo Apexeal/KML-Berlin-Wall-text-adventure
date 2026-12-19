@@ -2814,7 +2814,7 @@ export const UI_STRINGS = {
   },
   typewriter: {
     heading: { en: 'Typewriter & Reading Display', de: 'Schreibmaschine & Leseansicht' },
-    sound: { en: 'Typewriter Sound', de: 'Schreibmaschinengeräusch' },
+    sound: { en: 'Typewriter & Paper Sounds', de: 'Schreibmaschine & Papier' },
     speed: { en: 'Text Speed', de: 'Textgeschwindigkeit' },
     speedSlow: { en: 'Slow', de: 'Langsam' },
     speedNormal: { en: 'Normal', de: 'Normal' },

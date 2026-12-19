@@ -793,22 +793,6 @@ export const STORY_NODES: Record<string, StoryNode> = {
 
       // --- NIGHT ACTIVITIES ---
       {
-        id: 'night_prepare_tomorrow',
-        text: {
-          en: 'Pack your satchel and prepare clothes for tomorrow',
-          de: 'Tasche packen und Kleidung für morgen bereitlegen',
-        },
-        condition: {
-          timePeriods: ['night'],
-          notActivityToday: 'prep_tomorrow',
-        },
-        nextNodeId: 'apartment_prep_tomorrow',
-        effects: {
-          recordActivity: 'prep_tomorrow',
-          setFlags: { prepared_tomorrow: true },
-        },
-      },
-      {
         id: 'night_canal_recon',
         text: {
           en: 'Walk down toward the Treptow Canal embankment after dark',
@@ -845,7 +829,7 @@ export const STORY_NODES: Record<string, StoryNode> = {
           timePeriods: ['night'],
         },
         nextNodeId: (s) =>
-          selectStoryEvent('wake', s, STORY_EVENTS, 'morning_wake_transition').targetNodeId,
+          selectStoryEvent('wake', s, STORY_EVENTS, 'daily_hub').targetNodeId,
         effects: {
           advanceToNextMorning: true,
           setLocation: 'apartment',
@@ -1002,22 +986,6 @@ export const STORY_NODES: Record<string, StoryNode> = {
         },
       },
       {
-        id: 'home_prep_tomorrow',
-        text: {
-          en: 'Set out tomorrow’s work clothes and pack bread for the morning',
-          de: 'Arbeitskleidung und Brot für den nächsten Morgen bereitlegen',
-        },
-        condition: {
-          timePeriods: ['evening'],
-          notActivityToday: 'prep_tomorrow',
-        },
-        nextNodeId: 'apartment_prep_tomorrow',
-        effects: {
-          recordActivity: 'prep_tomorrow',
-          setFlags: { prepared_tomorrow: true },
-        },
-      },
-      {
         id: 'home_post_abandon_patience',
         text: {
           en: 'Accept that you turned back from the wire and commit to enduring the separation (Die Geduld)',
@@ -1053,6 +1021,9 @@ export const STORY_NODES: Record<string, StoryNode> = {
           en: 'Consumes 1 period',
           de: 'Verbraucht 1 Tageszeit',
         },
+        condition: {
+          timePeriods: ['morning', 'afternoon', 'evening'],
+        },
         nextNodeId: 'daily_hub',
         effects: {
           advancePeriod: true,
@@ -1061,8 +1032,12 @@ export const STORY_NODES: Record<string, StoryNode> = {
       {
         id: 'home_back_hub',
         text: {
-          en: 'Step out and check other options',
+          en: 'Return to daily options',
           de: 'Zurück zur Tagesübersicht',
+        },
+        hint: {
+          en: 'No time passes',
+          de: 'Keine Zeit vergeht',
         },
         condition: {
           timePeriods: ['afternoon', 'evening'],
@@ -1311,10 +1286,19 @@ export const STORY_NODES: Record<string, StoryNode> = {
       {
         id: 'prep_done',
         text: {
-          en: 'Finish up for the evening',
-          de: 'Für heute abschließen',
+          en: 'Lock the door and go to sleep until morning',
+          de: 'Die Tür abschließen und bis zum Morgen schlafen',
         },
-        nextNodeId: 'daily_hub',
+        hint: {
+          en: 'Advances date to next morning (06:30)',
+          de: 'Beendet den Tag (nächster Morgen 06:30 Uhr)',
+        },
+        nextNodeId: (s) =>
+          selectStoryEvent('wake', s, STORY_EVENTS, 'daily_hub').targetNodeId,
+        effects: {
+          advanceToNextMorning: true,
+          setLocation: 'apartment',
+        },
       },
     ],
   },

@@ -7,12 +7,21 @@ import {
 import { DialogueBlock } from './components/DialogueBlock';
 import { DossierModal, DossierTab } from './components/DossierModal';
 import { EndingScreen } from './components/EndingScreen';
+import { FadeIntertitleOverlay } from './components/FadeIntertitleOverlay';
 import { SaveSettingsModal } from './components/SaveSettingsModal';
 import { TitleScreen } from './components/TitleScreen';
 import {
   TypewriterChoiceLine,
   TypewriterPassage,
 } from './components/TypewriterPassage';
+import {
+  SheetTransitionPhase,
+  TypewriterStation,
+} from './components/TypewriterStation';
+import {
+  ENDING_INTERTITLE_TEXTS,
+  OPENING_INTERTITLE,
+} from './data/cinematicTexts';
 import { PROTOTYPE_METADATA, PROTOTYPE_NODES } from './data/prototypeScene';
 import {
   ESCAPE_ROUTES,
@@ -26,6 +35,7 @@ import {
   soundtrackManager,
   typewriterAudio,
 } from './engine/soundtrackManager';
+import { typewriterMechanicsAudio } from './engine/typewriterMechanicsAudio';
 import {
   deleteSlot,
   exportSaveToJson,
@@ -132,8 +142,33 @@ export default function App() {
   const [dossierOpen, setDossierOpen] = useState(false);
   const [dossierTab, setDossierTab] = useState<DossierTab>('journal');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showOpeningOverlay, setShowOpeningOverlay] = useState(false);
+  const [dismissedEndingOverlayKey, setDismissedEndingOverlayKey] = useState<
+    string | null
+  >(null);
+
+  // Physical typewriter sheet state
+  const [sheetPhase, setSheetPhase] = useState<SheetTransitionPhase>('idle');
+  const [carriageProgress, setCarriageProgress] = useState<number>(0);
 
   const narrativeRef = useRef<HTMLDivElement | null>(null);
+  const writingAreaRef = useRef<HTMLDivElement | null>(null);
+  const transitionTimersRef = useRef<number[]>([]);
+  const transitionBusyRef = useRef<boolean>(false);
+
+  const clearTransitionTimers = useCallback(() => {
+    for (const id of transitionTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    transitionTimersRef.current = [];
+    transitionBusyRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearTransitionTimers();
+    };
+  }, [clearTransitionTimers]);
 
   useEffect(() => {
     voiceAudioManager.setEnabled(audioEnabled);
@@ -141,6 +176,7 @@ export default function App() {
     soundtrackManager.setEnabled(musicEnabled);
     soundtrackManager.setVolume(musicVolume);
     typewriterAudio.setEnabled(typewriterSound);
+    typewriterMechanicsAudio.setEnabled(typewriterSound);
     saveSettings({
       language,
       audioEnabled,
@@ -190,6 +226,12 @@ export default function App() {
     setGameState((prev) => (prev ? { ...prev, language: nextLang } : prev));
   }, []);
 
+  const resetSheetState = useCallback(() => {
+    clearTransitionTimers();
+    setSheetPhase('idle');
+    setCarriageProgress(0);
+  }, [clearTransitionTimers]);
+
   const handleStartNewGame = useCallback(
     (playerName: string) => {
       voiceAudioManager.stop();
@@ -199,48 +241,66 @@ export default function App() {
         audioEnabled,
         audioVolume
       );
+      resetSheetState();
       setPrototypeMode(false);
       setActiveSection('story');
       setPendingChoice(null);
-      setTypingComplete(reducedMotion);
+      setTypingComplete(false);
+      setDismissedEndingOverlayKey(null);
+      setShowOpeningOverlay(true);
       setGameState(fresh);
     },
-    [language, audioEnabled, audioVolume, reducedMotion]
+    [language, audioEnabled, audioVolume, resetSheetState]
   );
+
+  const handleCompleteOpeningOverlay = useCallback(() => {
+    setShowOpeningOverlay(false);
+    setCarriageProgress(0);
+    setTypingComplete(reducedMotion);
+  }, [reducedMotion]);
 
   const handleStartPrototype = useCallback(() => {
     voiceAudioManager.stop();
+    resetSheetState();
+    setShowOpeningOverlay(false);
+    setDismissedEndingOverlayKey(null);
     setPrototypeMode(true);
     setPrototypeNodeId('proto_room_start');
     setPrototypeHistory([]);
     setActiveSection('story');
     setPendingChoice(null);
     setTypingComplete(reducedMotion);
-  }, [reducedMotion]);
+  }, [reducedMotion, resetSheetState]);
 
   const handleContinueAutosave = useCallback(() => {
     const saved = loadAutosave();
     if (!saved) return;
     voiceAudioManager.stop();
+    resetSheetState();
+    setShowOpeningOverlay(false);
+    setDismissedEndingOverlayKey(null);
     setPrototypeMode(false);
     setActiveSection('story');
     setPendingChoice(null);
     setTypingComplete(reducedMotion);
     setGameState({ ...saved.state, language });
-  }, [language, reducedMotion]);
+  }, [language, reducedMotion, resetSheetState]);
 
   const handleLoadSlot = useCallback(
     (slotId: string) => {
       const loaded = loadFromSlot(slotId);
       if (!loaded) return;
       voiceAudioManager.stop();
+      resetSheetState();
+      setShowOpeningOverlay(false);
+      setDismissedEndingOverlayKey(null);
       setPrototypeMode(false);
       setActiveSection('story');
       setPendingChoice(null);
       setTypingComplete(reducedMotion);
       setGameState({ ...loaded, language });
     },
-    [language, reducedMotion]
+    [language, reducedMotion, resetSheetState]
   );
 
   const handleSaveSlot = useCallback(
@@ -259,15 +319,18 @@ export default function App() {
 
   const handleReturnToTitle = useCallback(() => {
     voiceAudioManager.stop();
+    resetSheetState();
     setSettingsOpen(false);
     setDossierOpen(false);
+    setShowOpeningOverlay(false);
+    setDismissedEndingOverlayKey(null);
     setPrototypeMode(false);
     setActiveSection('story');
     setPendingChoice(null);
     setAutosaveMeta(loadAutosave());
     setSaveSlots(listSaveSlots());
     setGameState(null);
-  }, []);
+  }, [resetSheetState]);
 
   const handleExportSave = useCallback(() => {
     if (!gameState) return;
@@ -289,6 +352,9 @@ export default function App() {
       const nextState: GameState = { ...importedState, language };
       saveAutosave(nextState);
       setAutosaveMeta({ savedAt: new Date().toISOString(), state: nextState });
+      resetSheetState();
+      setShowOpeningOverlay(false);
+      setDismissedEndingOverlayKey(null);
       setPrototypeMode(false);
       setActiveSection('story');
       setPendingChoice(null);
@@ -297,13 +363,14 @@ export default function App() {
       setDossierOpen(false);
       setGameState(nextState);
     },
-    [language, reducedMotion]
+    [language, reducedMotion, resetSheetState]
   );
 
   const handleTogglePrototypeMode = useCallback(() => {
     setPendingChoice(null);
     if (prototypeMode) {
       if (gameState) {
+        resetSheetState();
         setPrototypeMode(false);
         setActiveSection('story');
         setTypingComplete(reducedMotion);
@@ -319,13 +386,65 @@ export default function App() {
     handleStartNewGame,
     handleStartPrototype,
     reducedMotion,
+    resetSheetState,
   ]);
+
+  // Reusable physical page removal & fresh-sheet insertion transition
+  const runSheetTransition = useCallback(
+    (onSwapContent: () => void, afterInsert?: () => void) => {
+      if (transitionBusyRef.current) return;
+      voiceAudioManager.stop();
+      typewriterAudio.stopAll();
+      typewriterMechanicsAudio.unlock();
+
+      if (reducedMotion) {
+        onSwapContent();
+        setSheetPhase('idle');
+        setCarriageProgress(0);
+        afterInsert?.();
+        return;
+      }
+
+      transitionBusyRef.current = true;
+      setSheetPhase('advance');
+      typewriterMechanicsAudio.playRollerJog();
+
+      const t1 = window.setTimeout(() => {
+        setSheetPhase('eject');
+        typewriterMechanicsAudio.playPaperFeedOut();
+      }, 180);
+
+      const t2 = window.setTimeout(() => {
+        setSheetPhase('pause');
+        setCarriageProgress(0);
+        typewriterMechanicsAudio.playCarriageReturn();
+      }, 640);
+
+      const t3 = window.setTimeout(() => {
+        // Swap underlying scene state while the platen slot is empty so the
+        // fresh incoming sheet never flashes the old text or starts typing early
+        onSwapContent();
+        setSheetPhase('insert');
+        typewriterMechanicsAudio.playPaperInsert();
+      }, 840);
+
+      const t4 = window.setTimeout(() => {
+        transitionBusyRef.current = false;
+        transitionTimersRef.current = [];
+        setSheetPhase('idle');
+        afterInsert?.();
+      }, 1300);
+
+      transitionTimersRef.current = [t1, t2, t3, t4];
+    },
+    [reducedMotion]
+  );
 
   const commitChoice = useCallback(
     (choice: StoryChoice) => {
-      voiceAudioManager.stop();
       setPendingChoice(null);
       setTypingComplete(reducedMotion);
+      setCarriageProgress(0);
 
       if (prototypeMode) {
         const currentProto = PROTOTYPE_NODES[prototypeNodeId];
@@ -366,23 +485,28 @@ export default function App() {
 
   const handleChoose = useCallback(
     (choice: StoryChoice) => {
-      if (pendingChoice) return;
+      if (pendingChoice || transitionBusyRef.current || sheetPhase !== 'idle') {
+        return;
+      }
       voiceAudioManager.stop();
+      typewriterMechanicsAudio.unlock();
+      typewriterMechanicsAudio.playChoiceSelectClick();
       if (reducedMotion) {
         commitChoice(choice);
       } else {
         setPendingChoice(choice);
       }
     },
-    [pendingChoice, reducedMotion, commitChoice]
+    [pendingChoice, sheetPhase, reducedMotion, commitChoice]
   );
 
   const handleChoiceTypingComplete = useCallback(() => {
     const chosen = pendingChoiceRef.current;
-    if (chosen) {
+    if (!chosen) return;
+    runSheetTransition(() => {
       commitChoice(chosen);
-    }
-  }, [commitChoice]);
+    });
+  }, [runSheetTransition, commitChoice]);
 
   const handleMarkLetterRead = useCallback((letterId: string) => {
     setGameState((prev) => {
@@ -420,7 +544,64 @@ export default function App() {
     return [];
   }, [prototypeMode, currentProtoNode, gameState, currentStoryNode]);
 
-  // Number key shortcuts (1-9) active after passage typing finishes and no choice is currently typing
+  const activeParagraphs: string[] = useMemo(() => {
+    if (prototypeMode && currentProtoNode) {
+      return (
+        Array.isArray(currentProtoNode.paragraphs)
+          ? currentProtoNode.paragraphs
+          : []
+      ).map((p) => localize(p, language));
+    }
+    if (gameState && currentStoryNode) {
+      return resolveNodeParagraphs(currentStoryNode, gameState).map((p) =>
+        localize(p, language, gameState)
+      );
+    }
+    return [];
+  }, [prototypeMode, currentProtoNode, gameState, currentStoryNode, language]);
+
+  const activeDialogueLines = useMemo(
+    () =>
+      !prototypeMode && gameState && currentStoryNode
+        ? resolveNodeDialogue(currentStoryNode, gameState)
+        : [],
+    [prototypeMode, gameState, currentStoryNode]
+  );
+
+  const handleTypingComplete = useCallback(() => {
+    setTypingComplete(true);
+  }, []);
+
+  // If a scene has zero paragraphs, reveal its dialogue/choices immediately once seated.
+  useEffect(() => {
+    if (
+      activeSection === 'story' &&
+      !showOpeningOverlay &&
+      sheetPhase === 'idle' &&
+      !typingComplete &&
+      activeParagraphs.length === 0 &&
+      (prototypeMode || Boolean(gameState))
+    ) {
+      setTypingComplete(true);
+    }
+  }, [
+    activeSection,
+    showOpeningOverlay,
+    sheetPhase,
+    typingComplete,
+    activeParagraphs.length,
+    prototypeMode,
+    gameState,
+  ]);
+
+  const handleAdvanceSingleChoice = useCallback(() => {
+    if (sheetPhase !== 'idle' || pendingChoice || !typingComplete) return;
+    if (visibleChoices.length === 1) {
+      handleChoose(visibleChoices[0]);
+    }
+  }, [sheetPhase, pendingChoice, typingComplete, visibleChoices, handleChoose]);
+
+  // Number key shortcuts (1-9) active after typing completes
   useEffect(() => {
     const isPlaying = prototypeMode || (gameState && !gameState.endingCompleted);
     if (
@@ -428,8 +609,10 @@ export default function App() {
       activeSection !== 'story' ||
       !typingComplete ||
       pendingChoice !== null ||
+      sheetPhase !== 'idle' ||
       dossierOpen ||
-      settingsOpen
+      settingsOpen ||
+      showOpeningOverlay
     ) {
       return;
     }
@@ -454,37 +637,13 @@ export default function App() {
     activeSection,
     typingComplete,
     pendingChoice,
+    sheetPhase,
     dossierOpen,
     settingsOpen,
+    showOpeningOverlay,
     visibleChoices,
     handleChoose,
   ]);
-
-  const handleTypingComplete = useCallback(() => {
-    setTypingComplete(true);
-  }, []);
-
-  const handleAdvanceSingleChoice = useCallback(() => {
-    if (visibleChoices.length === 1 && typingComplete && !pendingChoice) {
-      handleChoose(visibleChoices[0]);
-    }
-  }, [visibleChoices, typingComplete, pendingChoice, handleChoose]);
-
-  const activeParagraphs: string[] = useMemo(() => {
-    if (prototypeMode && currentProtoNode) {
-      return (
-        Array.isArray(currentProtoNode.paragraphs)
-          ? currentProtoNode.paragraphs
-          : []
-      ).map((p) => localize(p, language));
-    }
-    if (gameState && currentStoryNode) {
-      return resolveNodeParagraphs(currentStoryNode, gameState).map((p) =>
-        localize(p, language, gameState)
-      );
-    }
-    return [];
-  }, [prototypeMode, currentProtoNode, gameState, currentStoryNode, language]);
 
   const inGame =
     prototypeMode || Boolean(gameState && STORY_NODES[gameState.currentNodeId]);
@@ -531,12 +690,6 @@ export default function App() {
   }
 
   // Derive header metadata for Prototype OR Full Story
-
-  const activeDialogueLines =
-    !prototypeMode && gameState && currentStoryNode
-      ? resolveNodeDialogue(currentStoryNode, gameState)
-      : [];
-
   const activeDateDisplay = prototypeMode
     ? formatDisplayDate(PROTOTYPE_METADATA.date, language)
     : formatDisplayDate(gameState!.currentDate, language);
@@ -576,6 +729,13 @@ export default function App() {
     ? `proto:${prototypeNodeId}:${language}`
     : `story:${gameState!.currentNodeId}:${gameState!.history.length}:${language}`;
 
+  const sheetSequenceNumber = prototypeMode
+    ? prototypeHistory.length + 1
+    : gameState!.history.length + 1;
+
+  const formattedSheetNumber = String(sheetSequenceNumber).padStart(2, '0');
+  const isSheetEnteringBlank = sheetPhase === 'insert' || sheetPhase === 'pause';
+
   const unreadLettersCount = gameState
     ? gameState.letters.filter((l) => !l.read).length
     : 0;
@@ -584,12 +744,27 @@ export default function App() {
     !prototypeMode &&
     Boolean(gameState?.endingCompleted && gameState?.endingId);
 
+  const endingOverlayKey =
+    isEnding && gameState?.endingId
+      ? `${gameState.endingId}:${gameState.dayNumber}:${gameState.history.length}`
+      : null;
+
+  const showEndingOverlay = Boolean(
+    isEnding &&
+      endingOverlayKey &&
+      dismissedEndingOverlayKey !== endingOverlayKey
+  );
+
   const pendingChoiceText = pendingChoice
     ? localize(pendingChoice.text, language, gameState ?? undefined)
     : '';
 
   const isActivelyTyping =
-    activeSection === 'story' && (!typingComplete || pendingChoice !== null);
+    activeSection === 'story' &&
+    !showOpeningOverlay &&
+    !isSheetEnteringBlank &&
+    sheetPhase === 'idle' &&
+    (!typingComplete || pendingChoice !== null);
 
   return (
     <div className="min-h-screen typewriter-desk text-[#34332E] flex flex-col">
@@ -731,178 +906,185 @@ export default function App() {
           }}
           onStartNewGame={() => handleStartNewGame(gameState.playerName)}
           onReturnToTitle={handleReturnToTitle}
+          waitForOverlay={showEndingOverlay}
         />
       ) : (
         <main
           ref={narrativeRef}
-          className="flex-1 w-full px-2 sm:px-6 pt-3 pb-8 flex flex-col"
+          className="flex-1 w-full px-2 sm:px-6 pt-4 sm:pt-5 pb-8 flex flex-col"
         >
-          <div className="w-full max-w-5xl mx-auto flex-1 typewriter-paper-sheet text-[#34332E] flex flex-col">
-            {/* Top Typewriter Paper-Bail Scale Strip */}
-            <div
-              aria-hidden="true"
-              className="h-6 bg-[#20272B] border-b border-[#3D484C] px-6 sm:px-14 flex items-center justify-between text-[10px] font-archival text-[#A69A7C]/75 select-none shrink-0"
-            >
-              <span className="w-3 h-2 border border-[#A69A7C]/60 bg-[#3D484C]" />
-              <div className="flex items-center gap-3">
-                <span className="tracking-[0.26em] hidden md:inline">
-                  0 · · · · 10 · · · · 20 · · · · 30 · · · · 40 · · · · 50 · · · · 60 · · · · 70 · · · · 80
-                </span>
-                <span className="tracking-[0.18em] md:hidden">
-                  0 · · 10 · · 20 · · 30 · · 40 · · 50
-                </span>
-                {isActivelyTyping && (
-                  <span className="w-1.5 h-1.5 bg-[#873F3B] inline-block" />
-                )}
-              </div>
-              <span className="w-3 h-2 border border-[#A69A7C]/60 bg-[#3D484C]" />
-            </div>
-
-            <div className="relative flex-1 pl-10 pr-6 sm:pl-16 sm:pr-12 lg:pl-20 lg:pr-16 py-8 sm:py-11">
-              {/* Red Left Typewriter Margin Guide Rule */}
-              <div
-                aria-hidden="true"
-                className="typewriter-margin-rule left-6 sm:left-11 lg:left-14"
+          <TypewriterStation
+            phase={activeSection === 'story' ? sheetPhase : 'idle'}
+            isTyping={isActivelyTyping}
+            carriageProgress={carriageProgress}
+            writingAreaRef={writingAreaRef}
+            sheetKey={
+              activeSection === 'story'
+                ? isSheetEnteringBlank
+                  ? `blank-sheet:${sheetPhase}`
+                  : passageKey
+                : `archive:${activeSection}`
+            }
+          >
+            {activeSection !== 'story' ? (
+              <ArchiveWorkspacePanel
+                section={activeSection}
+                language={language}
+                gameState={gameState}
+                prototypeMode={prototypeMode}
+                prototypeHistory={prototypeHistory}
+                onSelectSection={(sec) => setActiveSection(sec)}
+                onReturnToStory={() => setActiveSection('story')}
+                onMarkLetterRead={handleMarkLetterRead}
               />
-
-              {activeSection !== 'story' ? (
-                <ArchiveWorkspacePanel
-                  section={activeSection}
-                  language={language}
-                  gameState={gameState}
-                  prototypeMode={prototypeMode}
-                  prototypeHistory={prototypeHistory}
-                  onSelectSection={(sec) => setActiveSection(sec)}
-                  onReturnToStory={() => setActiveSection('story')}
-                  onMarkLetterRead={handleMarkLetterRead}
-                />
-              ) : (
-                <>
-                  {/* Scene Heading & In-Game Date/Time */}
-                  <div className="border-b border-[#3D484C]/35 pb-4 mb-7">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 font-archival text-xs text-[#777164]">
-                      <span>
-                        {activeWeekday} · {activeDateDisplay} ·{' '}
-                        {activeTimeDisplay} · {activePeriodDisplay}
-                      </span>
+            ) : isSheetEnteringBlank ? (
+              /* Fresh blank sheet entering the platen before typing begins */
+              <div className="flex-1" aria-hidden="true" />
+            ) : (
+              <div className="flex-1 flex flex-col">
+                {/* Scene Heading, Sheet Number & In-Game Date/Time */}
+                <div className="border-b border-[#3D484C]/35 pb-3.5 mb-6 shrink-0">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 font-archival text-[11px] sm:text-xs text-[#777164]">
+                    <span>
+                      {activeWeekday} · {activeDateDisplay} · {activeTimeDisplay}{' '}
+                      · {activePeriodDisplay}
+                    </span>
+                    <span className="tracking-wider uppercase text-[#777164]/90 whitespace-nowrap">
                       {!prototypeMode && gameState && (
-                        <span>
+                        <>
                           {language === 'de'
                             ? `Tag ${gameState.dayNumber}`
                             : `Day ${gameState.dayNumber}`}
-                        </span>
+                          <span className="mx-1.5 opacity-55">·</span>
+                        </>
                       )}
-                    </div>
-                    <h1 className="font-display text-2xl sm:text-[32px] font-semibold text-[#34332E] mt-1.5">
-                      {activeSceneHeading}
-                    </h1>
+                      {language === 'de'
+                        ? `Blatt ${formattedSheetNumber}`
+                        : `Sheet ${formattedSheetNumber}`}
+                    </span>
                   </div>
+                  <h1 className="font-display text-2xl sm:text-[30px] font-semibold text-[#34332E] mt-1.5 leading-tight">
+                    {activeSceneHeading}
+                  </h1>
+                </div>
 
-                {/* Typewriter Narrative Prose */}
-                <TypewriterPassage
-                  key={passageKey}
-                  paragraphs={activeParagraphs}
-                  passageKey={passageKey}
-                  language={language}
-                  textSpeed={textSpeed}
-                  textSize={textSize}
-                  reducedMotion={reducedMotion}
-                  soundEnabled={typewriterSound}
-                  isComplete={typingComplete}
-                  onComplete={handleTypingComplete}
-                  onAdvanceAfterComplete={handleAdvanceSingleChoice}
-                />
-
-                {/* Dialogue Entries (shown once narrative prose finishes typing) */}
-                {typingComplete &&
-                  activeDialogueLines.length > 0 &&
-                  gameState && (
-                    <div className="my-6 w-full">
-                      {activeDialogueLines.map((line) => (
-                        <DialogueBlock
-                          key={line.id}
-                          line={line}
-                          language={language}
-                          state={gameState}
-                          audioEnabled={audioEnabled}
-                        />
-                      ))}
-                    </div>
+                {/* Whole Passage + Dialogue + Choices together on one physical sheet */}
+                <div className="flex-1 flex flex-col">
+                  {/* Typewriter Narrative Prose (waits for opening overlay AND sheet insert completion) */}
+                  {!showOpeningOverlay && activeParagraphs.length > 0 && (
+                    <TypewriterPassage
+                      key={passageKey}
+                      paragraphs={activeParagraphs}
+                      passageKey={passageKey}
+                      language={language}
+                      textSpeed={textSpeed}
+                      textSize={textSize}
+                      reducedMotion={reducedMotion}
+                      soundEnabled={typewriterSound}
+                      isComplete={typingComplete}
+                      onComplete={handleTypingComplete}
+                      onAdvanceAfterComplete={handleAdvanceSingleChoice}
+                      onTypingProgress={setCarriageProgress}
+                      keyboardDisabled={
+                        showOpeningOverlay ||
+                        sheetPhase !== 'idle' ||
+                        dossierOpen ||
+                        settingsOpen
+                      }
+                    />
                   )}
 
-                {/* Chosen Option Typewriter Echo */}
-                {pendingChoice ? (
-                  <TypewriterChoiceLine
-                    key={`${passageKey}:choice:${pendingChoice.id}`}
-                    text={pendingChoiceText}
-                    choiceKey={`${passageKey}:choice:${pendingChoice.id}`}
-                    language={language}
-                    textSpeed={textSpeed}
-                    textSize={textSize}
-                    reducedMotion={reducedMotion}
-                    soundEnabled={typewriterSound}
-                    onComplete={handleChoiceTypingComplete}
-                  />
-                ) : (
-                  /* Player Decisions (Numbered Printed-Document Entries) */
-                  typingComplete &&
-                  visibleChoices.length > 0 && (
-                    <section
-                      aria-label={localize(UI_STRINGS.decisions, language)}
-                      className="mt-8 pt-6 border-t border-[#3D484C]/35 w-full"
-                    >
-                      <div className="flex items-baseline justify-between gap-4 mb-3.5">
-                        <h2 className="font-archival text-xs uppercase tracking-wider text-[#777164]">
-                          {localize(UI_STRINGS.decisions, language)}
-                        </h2>
-                        <span className="font-archival text-[11px] text-[#777164]">
-                          {language === 'de'
-                            ? `Tasten 1–${visibleChoices.length}`
-                            : `Keys 1–${visibleChoices.length}`}
-                        </span>
+                  {/* Dialogue Entries (shown once narrative prose finishes typing) */}
+                  {typingComplete &&
+                    activeDialogueLines.length > 0 &&
+                    gameState && (
+                      <div className="my-5 w-full">
+                        {activeDialogueLines.map((line) => (
+                          <DialogueBlock
+                            key={line.id}
+                            line={line}
+                            language={language}
+                            state={gameState}
+                            audioEnabled={audioEnabled}
+                          />
+                        ))}
                       </div>
+                    )}
 
-                      <div className="divide-y divide-[#3D484C]/25 border-y border-[#3D484C]/35">
-                        {visibleChoices.map((choice, index) => (
-                          <button
-                            key={choice.id}
-                            type="button"
-                            onClick={() => handleChoose(choice)}
-                            className="w-full text-left px-3.5 py-3.5 bg-transparent hover:bg-[#A69A7C]/30 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#873F3B]"
-                          >
-                            <div className="flex items-baseline gap-3">
-                              <span className="font-archival text-sm font-medium shrink-0 text-[#873F3B] group-hover:text-[#34332E]">
-                                {index + 1}.
-                              </span>
-                              <div className="flex-1">
-                                <span className="block font-typewriter text-[16px] font-bold text-[#34332E]">
-                                  {localize(
-                                    choice.text,
-                                    language,
-                                    gameState ?? undefined
-                                  )}
+                  {/* Chosen Option Typewriter Echo */}
+                  {pendingChoice ? (
+                    <TypewriterChoiceLine
+                      key={`${passageKey}:choice:${pendingChoice.id}`}
+                      text={pendingChoiceText}
+                      choiceKey={`${passageKey}:choice:${pendingChoice.id}`}
+                      language={language}
+                      textSpeed={textSpeed}
+                      textSize={textSize}
+                      reducedMotion={reducedMotion}
+                      soundEnabled={typewriterSound}
+                      onComplete={handleChoiceTypingComplete}
+                    />
+                  ) : (
+                    /* Player Decisions (Numbered Printed-Document Entries) */
+                    typingComplete &&
+                    visibleChoices.length > 0 && (
+                      <section
+                        aria-label={localize(UI_STRINGS.decisions, language)}
+                        className="mt-8 pt-5 border-t border-[#3D484C]/35 w-full"
+                      >
+                        <div className="flex items-baseline justify-between gap-4 mb-2.5">
+                          <h2 className="font-archival text-[11px] uppercase tracking-[0.18em] text-[#777164]">
+                            {localize(UI_STRINGS.decisions, language)}
+                          </h2>
+                          <span className="font-archival text-[10.5px] text-[#777164]">
+                            {language === 'de'
+                              ? `Tasten 1–${visibleChoices.length}`
+                              : `Keys 1–${visibleChoices.length}`}
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-dashed divide-[#3D484C]/30 border-y border-[#3D484C]/35">
+                          {visibleChoices.map((choice, index) => (
+                            <button
+                              key={choice.id}
+                              type="button"
+                              disabled={sheetPhase !== 'idle'}
+                              onClick={() => handleChoose(choice)}
+                              className="w-full text-left pl-3 pr-3 py-3 bg-transparent border-l-2 border-l-transparent hover:border-l-[#873F3B] hover:bg-[#A69A7C]/24 active:bg-[#873F3B]/12 transition-colors cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#873F3B] disabled:pointer-events-none disabled:opacity-60"
+                            >
+                              <div className="flex items-baseline gap-3">
+                                <span className="font-archival text-sm font-medium shrink-0 text-[#873F3B] group-hover:text-[#34332E]">
+                                  {index + 1}.
                                 </span>
-                                {choice.hint && (
-                                  <span className="block font-archival text-xs text-[#777164] mt-1">
+                                <div className="flex-1">
+                                  <span className="block font-typewriter text-[15.5px] font-bold text-[#34332E] leading-snug">
                                     {localize(
-                                      choice.hint,
+                                      choice.text,
                                       language,
                                       gameState ?? undefined
                                     )}
                                   </span>
-                                )}
+                                  {choice.hint && (
+                                    <span className="block font-archival text-[11.5px] text-[#777164] mt-1">
+                                      {localize(
+                                        choice.hint,
+                                        language,
+                                        gameState ?? undefined
+                                      )}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </section>
-                  )
-                )}
-              </>
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    )
+                  )}
+                </div>
+              </div>
             )}
-            </div>
-          </div>
+          </TypewriterStation>
         </main>
       )}
 
@@ -952,6 +1134,26 @@ export default function App() {
         onExportSave={handleExportSave}
         onImportSave={handleImportSave}
       />
+
+      {/* Fade-to-Black Opening Sequence */}
+      {showOpeningOverlay && (
+        <FadeIntertitleOverlay
+          key="opening-intertitle"
+          sequence={OPENING_INTERTITLE}
+          reducedMotion={reducedMotion}
+          onComplete={handleCompleteOpeningOverlay}
+        />
+      )}
+
+      {/* Fade-to-Black Ending Sequence */}
+      {showEndingOverlay && endingOverlayKey && gameState?.endingId && (
+        <FadeIntertitleOverlay
+          key={`ending-intertitle:${endingOverlayKey}`}
+          sequence={ENDING_INTERTITLE_TEXTS[gameState.endingId]}
+          reducedMotion={reducedMotion}
+          onComplete={() => setDismissedEndingOverlayKey(endingOverlayKey)}
+        />
+      )}
     </div>
   );
 }

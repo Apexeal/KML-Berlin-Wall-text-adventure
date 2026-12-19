@@ -48,7 +48,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 97,
     condition: {
-      minDay: 3, // August 29 onward
+      minDay: 2, // Early morning broadcast sets escape thoughts in motion right away
     },
     targetNodeId: 'event_schumann_broadcast',
   },
@@ -71,7 +71,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 86,
     condition: {
-      minDay: 42, // Early-mid October as the border hardens
+      minDay: 14, // Reaches Klaus's turning-point decision cleanly within 20–30 min pacing
       hasFlags: { klaus_wants_escape: true },
       notFlags: ['klaus_stage5_resolved'],
     },
@@ -159,7 +159,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 8, // Early September: Letter 1 — The Hint
+      minDay: 2, // Letter 1 — The Hint (early introduction)
       notFlags: ['zipline_hint_received'],
     },
     targetNodeId: 'event_zipline_letter_1',
@@ -170,10 +170,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 15, // Letter 2 — The Idea (spaced >= 6 days after Letter 1)
+      minDay: 4, // Letter 2 — The Idea
       hasFlags: { zipline_hint_received: true },
       notFlags: ['zipline_idea_revealed'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_letter_2',
   },
@@ -183,10 +183,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 83,
     condition: {
-      minDay: 19, // Path C closure acknowledgment (no Letters 3-7)
+      minDay: 6, // Path C closure acknowledgment (no Letters 3-7)
       hasFlags: { zipline_rejected_idea: true, zipline_closed_permanently: true },
       notFlags: ['zipline_rejection_acknowledged'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 4,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_rejected_reply',
   },
@@ -196,10 +196,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 21, // Path B follow-up after expressing concern
+      minDay: 7, // Path B follow-up after expressing concern
       hasFlags: { zipline_concern_expressed: true },
       notFlags: ['zipline_concern_revisit_done', 'zipline_closed_permanently'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 5,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_concern_followup',
   },
@@ -209,10 +209,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 27, // Letter 3 — The Beginning of a Plan
+      minDay: 9, // Letter 3 — The Beginning of a Plan
       hasFlags: { zipline_developing: true },
       notFlags: ['zipline_plan_concrete', 'zipline_closed_permanently'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 5,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_letter_3',
   },
@@ -222,10 +222,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 35, // Letter 4 — Progress
+      minDay: 12, // Letter 4 — Progress
       hasFlags: { zipline_plan_concrete: true },
       notFlags: ['zipline_progress_received', 'zipline_closed_permanently'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_letter_4',
   },
@@ -235,10 +235,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 43, // Letter 5 — Doubts
+      minDay: 15, // Letter 5 — Doubts
       hasFlags: { zipline_progress_received: true },
       notFlags: ['zipline_doubts_received', 'zipline_closed_permanently'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_letter_5',
   },
@@ -248,10 +248,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 53, // Letter 6 — The Opportunity
+      minDay: 18, // Letter 6 — The Opportunity
       hasFlags: { zipline_doubts_received: true },
       notFlags: ['zipline_opportunity_proposed', 'zipline_closed_permanently'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 6,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_letter_6',
   },
@@ -261,10 +261,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 85,
     condition: {
-      minDay: 58, // Letter 7 — The Final Letter
+      minDay: 21, // Letter 7 — The Final Letter
       hasFlags: { zipline_opportunity_accepted: true },
       notFlags: ['zipline_final_letter_received', 'zipline_closed_permanently'],
-      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 4,
+      custom: (s) => s.dayNumber - Number(s.storyFlags.zipline_last_letter_day ?? 0) >= 2,
     },
     targetNodeId: 'event_zipline_letter_7',
   },
@@ -430,7 +430,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 93,
     condition: {
-      minDay: 3,
+      minDay: 2,
       hasFlags: { heard_schumann_broadcast: true },
       notFlags: ['discussed_broadcast_with_klaus'],
     },
@@ -464,9 +464,9 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 87,
     condition: {
-      minDay: 6,
+      minDay: 3,
       hasFlags: { discussed_broadcast_with_klaus: true },
-      characterMinTrust: { klaus: 50 },
+      characterMinTrust: { klaus: 45 },
       notFlags: ['klaus_cafe_invited'],
     },
     targetNodeId: 'work_klaus_cafe_invite',
@@ -477,9 +477,9 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 84,
     condition: {
-      minDay: 6,
+      minDay: 3,
       maxDay: 56,
-      characterMinTrust: { dieter: 60 },
+      characterMinTrust: { dieter: 52 },
       maxAttention: 40,
       notMissed: 'route_over_the_wall',
       hasFlags: { dieter_mentioned_klara: true },
@@ -546,11 +546,9 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 82,
     condition: {
-      minDay: 3,
+      minDay: 1,
       maxDay: 42,
       notFlags: ['met_friedrich', 'friedrich_opportunity_missed'],
-      custom: (s) =>
-        Boolean(s.storyFlags?.heard_schumann_broadcast || s.dayNumber >= 5),
     },
     targetNodeId: 'activity_pub_friedrich_intro',
   },
@@ -559,12 +557,11 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     context: 'pub',
     oneTime: false,
     priority: 52,
-    cooldownDays: 4,
+    cooldownDays: 2,
     condition: {
       hasFlags: { met_friedrich: true },
       notFlags: ['tunnel_window_missed', 'tunnel_closed_permanently'],
-      custom: (s) =>
-        !s.storyFlags?.tunnel_ready_resolved && s.dayNumber % 2 === 1,
+      custom: (s) => !s.storyFlags?.tunnel_ready_resolved,
     },
     targetNodeId: 'activity_pub_friedrich_ordinary',
   },
@@ -574,7 +571,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 79,
     condition: {
-      minDay: 2,
+      minDay: 1,
       notFlags: ['met_klaus_mechanic'],
     },
     targetNodeId: 'activity_pub_klaus_mech_intro',
@@ -584,11 +581,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     context: 'pub',
     oneTime: false,
     priority: 50,
-    cooldownDays: 3,
+    cooldownDays: 2,
     condition: {
       hasFlags: { met_klaus_mechanic: true },
       notFlags: ['car_smuggling_abandoned', 'car_opportunity_resolved'],
-      custom: (s) => s.dayNumber % 2 === 0,
     },
     targetNodeId: 'activity_pub_klaus_mech_ordinary',
   },
@@ -625,11 +621,11 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 76,
     condition: {
-      minDay: 2,
+      minDay: 1,
       notFlags: ['met_klara'],
       maxAttention: 28,
       custom: (s) =>
-        Boolean(s.storyFlags.dieter_confided || s.storyFlags.dieter_mentioned_klara || s.dayNumber >= 3),
+        Boolean(s.storyFlags.dieter_confided || s.storyFlags.dieter_mentioned_klara || s.dayNumber >= 2),
     },
     targetNodeId: 'activity_pub_klara',
   },
@@ -779,7 +775,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
       custom: (s) =>
         isFriedrichAvailableNow(s) &&
         hasFriedrichFriendship(s) &&
-        s.dayNumber - Number(s.storyFlags.friedrich_reveal1_day ?? 999) >= 2,
+        s.dayNumber - Number(s.storyFlags.friedrich_reveal1_day ?? 999) >= 1,
     },
     targetNodeId: 'activity_friedrich_reveal2',
   },
@@ -949,7 +945,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 90,
     condition: {
-      minDay: 35,
+      minDay: 11,
       hasFlags: { klaus_wants_escape: true },
       notFlags: ['klaus_stage5_resolved'],
     },
@@ -961,10 +957,10 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 85,
     condition: {
-      minDay: 18,
+      minDay: 7,
       hasFlags: { klaus_cafe_stage3_done: true },
       notFlags: ['klaus_wants_escape'],
-      characterMinTrust: { klaus: 58 },
+      characterMinTrust: { klaus: 52 },
     },
     targetNodeId: 'cafe_klaus_motivation',
   },
@@ -974,7 +970,7 @@ export const STORY_EVENTS: StoryEventDefinition[] = [
     oneTime: true,
     priority: 80,
     condition: {
-      minDay: 10,
+      minDay: 4,
       hasFlags: { klaus_cafe_visited: true },
       notFlags: ['klaus_cafe_stage3_done'],
     },

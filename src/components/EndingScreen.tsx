@@ -16,6 +16,7 @@ import {
 } from '../types/game';
 import { DialogueBlock } from './DialogueBlock';
 import { TypewriterPassage } from './TypewriterPassage';
+import { TypewriterStation } from './TypewriterStation';
 
 interface EndingScreenProps {
   state: GameState;
@@ -29,6 +30,7 @@ interface EndingScreenProps {
   onOpenFinalJournal: () => void;
   onStartNewGame: () => void;
   onReturnToTitle: () => void;
+  waitForOverlay?: boolean;
 }
 
 export const EndingScreen: React.FC<EndingScreenProps> = ({
@@ -43,6 +45,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
   onOpenFinalJournal,
   onStartNewGame,
   onReturnToTitle,
+  waitForOverlay = false,
 }) => {
   const [confirmNew, setConfirmNew] = useState(false);
   const [typingComplete, setTypingComplete] = useState(reducedMotion);
@@ -65,27 +68,16 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
   const outcomeTone =
     ending.outcome === 'caught' ? 'text-[#873F3B]' : 'text-[#758477]';
 
+  const [carriageProgress, setCarriageProgress] = useState(0);
+
   return (
-    <main className="flex-1 w-full typewriter-desk px-2 sm:px-6 pt-3 pb-8 flex flex-col">
-      <div className="w-full max-w-5xl mx-auto flex-1 typewriter-paper-sheet text-[#34332E] flex flex-col">
-        {/* Top Typewriter Paper-Bail Scale Strip */}
-        <div
-          aria-hidden="true"
-          className="h-6 bg-[#20272B] border-b border-[#3D484C] px-6 sm:px-14 flex items-center justify-between text-[10px] font-archival text-[#A69A7C]/75 select-none shrink-0"
-        >
-          <span className="w-3 h-2 border border-[#A69A7C]/60 bg-[#3D484C]" />
-          <span className="tracking-[0.26em] hidden md:inline">
-            0 · · · · 10 · · · · 20 · · · · 30 · · · · 40 · · · · 50 · · · · 60 · · · · 70 · · · · 80
-          </span>
-          <span className="tracking-[0.18em] md:hidden">
-            0 · · 10 · · 20 · · 30 · · 40 · · 50
-          </span>
-          <span className="w-3 h-2 border border-[#A69A7C]/60 bg-[#3D484C]" />
-        </div>
-
-        <div className="relative flex-1 pl-10 pr-6 sm:pl-16 sm:pr-12 lg:pl-20 lg:pr-16 py-8 sm:py-11">
-          <div aria-hidden="true" className="typewriter-margin-rule left-6 sm:left-11 lg:left-14" />
-
+    <main className="flex-1 w-full typewriter-desk px-3 sm:px-6 pt-5 pb-10 flex flex-col">
+      <TypewriterStation
+        phase="idle"
+        isTyping={!waitForOverlay && !typingComplete}
+        carriageProgress={carriageProgress}
+        sheetKey={`ending-sheet:${ending.id}`}
+      >
           {/* Masthead */}
           <div className="border-b border-[#3D484C]/35 pb-5 mb-6">
             <div className="flex flex-wrap items-center justify-between gap-2 font-archival text-xs text-[#777164]">
@@ -108,21 +100,24 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
           </div>
 
         {/* Typewriter Ending Prose */}
-        <TypewriterPassage
-          key={`ending:${ending.id}:${language}`}
-          paragraphs={localizedParagraphs}
-          passageKey={`ending:${ending.id}:${language}`}
-          language={language}
-          textSpeed={textSpeed}
-          textSize={textSize}
-          reducedMotion={reducedMotion}
-          soundEnabled={typewriterSound}
-          isComplete={typingComplete}
-          onComplete={handleTypingComplete}
-        />
+        {!waitForOverlay && (
+          <TypewriterPassage
+            key={`ending:${ending.id}:${language}`}
+            paragraphs={localizedParagraphs}
+            passageKey={`ending:${ending.id}:${language}`}
+            language={language}
+            textSpeed={textSpeed}
+            textSize={textSize}
+            reducedMotion={reducedMotion}
+            soundEnabled={typewriterSound}
+            isComplete={typingComplete}
+            onComplete={handleTypingComplete}
+            onTypingProgress={setCarriageProgress}
+          />
+        )}
 
         {/* Voice Recording Slots & Historical Context once passage completes */}
-        {typingComplete && (
+        {!waitForOverlay && typingComplete && (
           <>
             {voiceLines.length > 0 && (
               <section
@@ -213,8 +208,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
             </section>
           </>
         )}
-        </div>
-      </div>
+      </TypewriterStation>
     </main>
   );
 };
